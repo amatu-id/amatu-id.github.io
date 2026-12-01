@@ -1335,18 +1335,18 @@ function openItem(id, from) {
   try { sessionStorage.setItem('pt.open', JSON.stringify({ id, at: Date.now() })); } catch { }
   Promise.all([zoomOpen(it, from), A.flush().catch(() => { })]).finally(() => { location.href = ok ? it.href : gateUrl; });
 }
-// in a browser every app gets its own tab so the portal tab stays open; one tab per app (named window):
-// a second tap brings the existing tab back instead of reloading it. The Home Screen app (standalone)
+// in a browser every app gets its own tab so the portal tab stays open; one tab per app (named window).
+// Every tap opens the app as a NEW page: the existing tab is navigated to the app's start URL
+// (no ?id/#doc, fresh load, not the last opened document / bfcache). The Home Screen app (standalone)
 // keeps the in-place zoom, a new window there would not share the unlocked session.
 const STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 function openTab(id, href) {
   let w = null;
   try { w = window.open('', 'amatu-' + id); } catch { }
   if (!w) return false;   // popup blocked → open in place
-  try {
-    if (w.location.href === 'about:blank') w.location.href = href;
-    w.focus();
-  } catch { w.location.href = href; }
+  const url = new URL(href, location.href).href;
+  try { w.location.replace(url); } catch { try { w.location.href = url; } catch { } }
+  try { w.focus(); } catch { }
   return true;
 }
 function takeOpen() {
@@ -1879,7 +1879,7 @@ addEventListener('visibilitychange', () => {
 // ---------- this page updates itself ----------
 // The portal stays open for days (pinned tab, Home Screen app) and amatu.js never reloads it, while the app list lives
 // in this file: when it comes back to the front (at most every 5 min) look for a newer version and reload if idle.
-const PORTAL_VER = '2026-11-24-chart';
+const PORTAL_VER = '2026-12-01-freshtab';
 let pvAt = Date.now();
 function portalUpdate() {
   if (document.visibilityState !== 'visible' || Date.now() - pvAt < 300000) return;
