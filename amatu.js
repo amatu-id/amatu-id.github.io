@@ -15,7 +15,7 @@
 
   const SB_URL = 'https://ieyqxmzztoxgpvwexbkj.supabase.co';
   const SB_KEY = 'sb_publishable_o-PQxhkJJ8FG4mHYTUqEBw_uXv9n-eG';
-  const VER = '2026-12-03-reload';
+  const VER = '2026-12-03-heal';
   const PORTAL = '/';
   const DRIVE_FN = SB_URL + '/functions/v1/amatu-drive/';
   const MAX_ROW = 25000000;     // bigger records stay on this device only
@@ -347,6 +347,7 @@
   };
 
   const IDB = {};
+  const healPics = new Map();   // pictures the repair put back on this page (sha → picture)
   if (typeof IDBObjectStore !== 'undefined') {
     const OS = IDBObjectStore.prototype, CU = IDBCursor.prototype, FA = IDBFactory.prototype;
     Object.assign(IDB, { put: OS.put, add: OS.add, del: OS.delete, clear: OS.clear, cupd: CU.update, cdel: CU.delete, open: FA.open, drop: FA.deleteDatabase });
@@ -357,15 +358,17 @@
     // that copy back over the change (Collage, Amatu Cut): the page was idle and saved already, so such writes are dropped.
     const stale = st => { if (!unloading) return; try { st.transaction.abort(); } catch { } };
     const markStore = (db, st) => { mark('idbschema|' + E(db)); mark('idbs|' + E(db) + '|' + E(st)); };
-    OS.put = function () { const req = IDB.put.apply(this, arguments); stale(this); const [db, st] = where(this); return ok(req, () => markRec(db, st, req.result)); };
-    OS.add = function () { const req = IDB.add.apply(this, arguments); stale(this); const [db, st] = where(this); return ok(req, () => markRec(db, st, req.result)); };
+    // a page that still holds markers in memory (it read the record before the repair) saves the pictures, not the markers
+    const fixArgs = a => { if (healPics.size && a.length) { try { const hs = marksOf(a[0], new Set()); if ([...hs].some(h => healPics.has(h))) a[0] = putBack(a[0], healPics); } catch { } } return a; };
+    OS.put = function () { const req = IDB.put.apply(this, fixArgs(Array.from(arguments))); stale(this); const [db, st] = where(this); return ok(req, () => markRec(db, st, req.result)); };
+    OS.add = function () { const req = IDB.add.apply(this, fixArgs(Array.from(arguments))); stale(this); const [db, st] = where(this); return ok(req, () => markRec(db, st, req.result)); };
     OS.delete = function (q) {
       const req = IDB.del.apply(this, arguments); stale(this); const [db, st] = where(this);
       return ok(req, () => (q instanceof IDBKeyRange ? markStore(db, st) : markRec(db, st, q)));
     };
     OS.clear = function () { const req = IDB.clear.apply(this, arguments); stale(this); const [db, st] = where(this); return ok(req, () => markStore(db, st)); };
     const curStore = c => { const s = c.source; return s instanceof IDBIndex ? s.objectStore : s; };
-    CU.update = function () { const req = IDB.cupd.apply(this, arguments); const s = curStore(this), pk = this.primaryKey, [db, st] = where(s); return ok(req, () => markRec(db, st, pk)); };
+    CU.update = function () { const req = IDB.cupd.apply(this, fixArgs(Array.from(arguments))); const s = curStore(this), pk = this.primaryKey, [db, st] = where(s); return ok(req, () => markRec(db, st, pk)); };
     CU.delete = function () { const req = IDB.cdel.apply(this, arguments); const s = curStore(this), pk = this.primaryKey, [db, st] = where(s); return ok(req, () => markRec(db, st, pk)); };
     FA.open = function (name) { openedDb.add(String(name)); return IDB.open.apply(this, arguments); };
     FA.deleteDatabase = function (name) { const req = IDB.drop.apply(this, arguments); return ok(req, () => mark('idbdb|' + E(name))); };
@@ -456,10 +459,11 @@
   // have not come yet waits (pt.hold + store 'hold') and is applied as soon as the last one is here.
   async function unblob(rows) {
     const hold = jget('pt.hold', {}), out = [], dropHold = [];
-    let changed = false;
+    let changed = false, got = 0;
     try {
-      const pics = rows.filter(r => r.k.startsWith('blob|') && !r.d && r.v != null && r.o !== DEV);
-      if (pics.length) await bput('b', pics.map(r => [r.k.slice(5), r.v]));
+      const lost = new Set(healWant());                 // pictures this device sent itself and lost are taken back too
+      const pics = rows.filter(r => r.k.startsWith('blob|') && !r.d && r.v != null && (r.o !== DEV || lost.has(r.k.slice(5))));
+      if (pics.length) { await bput('b', pics.map(r => [r.k.slice(5), r.v])); got = pics.length; }
       const work = rows.filter(r => !r.k.startsWith('blob|'));
       for (const r of work) if (hold[r.k]) { delete hold[r.k]; dropHold.push(r.k); changed = true; }   // a newer state replaces the waiting one
       const waitK = Object.keys(hold);
@@ -487,7 +491,102 @@
       throw e;                                         // the read is repeated later, nothing is skipped
     }
     if (changed) jset('pt.hold', hold);
+    if (got && healWant().length) healSoon(500);   // pictures a stored record was missing are here now
     return out;
+  }
+
+  // Repair: an app page that still ran the sync code from before the picture rows stored the records it pulled with the
+  // markers in them (Amatu Docs showed every picture broken). Each page checks the databases it opens and puts the
+  // pictures back from the device cache; pictures not on this device are read from the account again.
+  const MK = '\u001bAMTB:', MK_RE = /\u001bAMTB:([0-9a-f]{64})\u001b/g;
+  const healWant = () => jget('pt.bwant', []);
+  const plain = v => v && typeof v === 'object' && (Array.isArray(v) || Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null);
+  function marksOf(v, out, depth = 0) {
+    if (typeof v === 'string') { if (v.indexOf(MK) >= 0) for (const m of v.matchAll(MK_RE)) out.add(m[1]); }
+    else if (depth < 60) {
+      if (plain(v)) for (const k in v) marksOf(v[k], out, depth + 1);
+      else if (v instanceof Map) for (const x of v.values()) marksOf(x, out, depth + 1);
+    }
+    return out;
+  }
+  function putBack(v, pics, depth = 0) {     // the same value with the pictures in place of the markers (in place for objects)
+    if (typeof v === 'string') return v.indexOf(MK) < 0 ? v : v.replace(MK_RE, (m, h) => pics.has(h) ? pics.get(h) : m);
+    if (depth < 60) {
+      if (plain(v)) for (const k in v) v[k] = putBack(v[k], pics, depth + 1);
+      else if (v instanceof Map) for (const [k, x] of v) v.set(k, putBack(x, pics, depth + 1));
+    }
+    return v;
+  }
+  let healing = null, healT = 0, healAgain = false, healAt = 0;
+  // another tab (maybe one still on the old code) stored something this page uses, or the page is back in front
+  function healCheck(keys) {
+    if (keys && !keys.some(k => k.startsWith('db:') && openedDb.has(k.slice(3)))) return;
+    if (!keys && Date.now() - healAt < 60000) return;
+    healAt = Date.now(); healSoon(800);
+  }
+  function healSoon(ms) { clearTimeout(healT); healT = setTimeout(() => heal().catch(e => console.warn('[amatu] perbaikan gambar', e)), ms); }
+  function heal(all) {
+    if (healing) { healAgain = true; return healing; }
+    return healing = doHeal(all).finally(() => { healing = null; if (healAgain) { healAgain = false; healSoon(300); } });
+  }
+  async function doHeal(all) {
+    const want = new Set(), fixedDb = new Set(), fixedLs = [];
+    let fixed = 0;
+    for (const name of await dbNames()) {
+      if (!all && !openedDb.has(name)) continue;
+      const db = await openDb(name).catch(() => null); if (!db) continue;
+      try {
+        for (const st of Array.from(db.objectStoreNames)) {
+          const hits = await new Promise((res, rej) => {        // 1. which records hold markers
+            const out = [], r = db.transaction(st, 'readonly').objectStore(st).openCursor();
+            r.onsuccess = () => { const c = r.result; if (!c) return res(out); const hs = marksOf(c.value, new Set()); if (hs.size) out.push({ key: c.primaryKey, hs }); c.continue(); };
+            r.onerror = () => rej(r.error);
+          });
+          if (!hits.length) continue;
+          const pics = await bget('b', [...new Set(hits.flatMap(x => [...x.hs]))]);
+          for (const [h, b] of pics) healPics.set(h, b);
+          for (const x of hits) for (const h of x.hs) if (!pics.has(h)) want.add(h);
+          if (!pics.size) continue;
+          const n = await new Promise((res, rej) => {           // 2. read again and write in one go: a newer save by the app is never overwritten
+            let n = 0; const tx = db.transaction(st, 'readwrite'), s = tx.objectStore(st);
+            for (const x of hits) {
+              const g = s.get(x.key);
+              g.onsuccess = () => {
+                const v = g.result; if (v === undefined) return;
+                const hs = marksOf(v, new Set());
+                if (![...hs].some(h => pics.has(h))) return;
+                const nv = putBack(v, pics);
+                s.keyPath != null ? IDB.put.call(s, nv) : IDB.put.call(s, nv, x.key);
+                n++;
+              };
+            }
+            tx.oncomplete = () => res(n); tx.onerror = tx.onabort = () => rej(tx.error);
+          });
+          if (n) { fixed += n; fixedDb.add(name); }
+        }
+      } finally { db.close(); }
+    }
+    for (const k of lsKeys()) {                                 // localStorage values keep the JSON form of the marker
+      if (local(k)) continue;
+      const v = raw.get.call(LS, k); if (!v || v.indexOf(BTOK) < 0) continue;
+      const hs = [...new Set([...v.matchAll(BTOK_RE)].map(m => m[1]))], pics = await bget('b', hs);
+      hs.forEach(h => { if (!pics.has(h)) want.add(h); });
+      if (!pics.size) continue;
+      const nv = v.replace(BTOK_RE, (m, h) => pics.has(h) ? pics.get(h) : m);
+      try { raw.set.call(LS, k, nv); fixedLs.push(k); fixed++; } catch { }
+    }
+    jset('pt.bwant', [...want]);
+    if (want.size && Date.now() - (+(lget('pt.bwantAt') || 0)) > 3600000 && tok() && tracking()) {   // read the pictures from the account again
+      lset('pt.bwantAt', String(Date.now()));
+      if (cur() > BLOB_SINCE) setCur(BLOB_SINCE);
+      pull().catch(() => { });
+    }
+    if (fixed) {
+      console.info('[amatu] gambar dipulihkan', fixed);
+      bc && bc.postMessage({ t: 'pulled', keys: [...fixedLs.map(k => 'ls:' + k), ...[...fixedDb].map(n => 'db:' + n)] });
+      if (!isPortal && ([...fixedDb].some(n => openedDb.has(n)) || fixedLs.some(k => readLs.has(k)))) { wantReload = true; reloadSoon(); }
+    }
+    return { fixed, missing: want.size };
   }
 
   // ---------- push ----------
@@ -618,10 +717,11 @@
       const r = await rpc('amt_pull3', { p_token: t, p_after: cur() });
       if (g !== gen) return { changed: 0 };
       const rows = (r.rows || []).filter(x => !(x.k.startsWith('ls:') && noSync(x.k.slice(3))));
-      const pend = jget('pt.pend', {}), now = [], dirtyNow = dirtyAll();
+      const pend = jget('pt.pend', {}), now = [], dirtyNow = dirtyAll(), wantB = new Set(healWant().map(h => 'blob|' + h));
       for (const x of rows) {
         delete pend[x.k];                                // a newer state of this key replaces the one that was waiting
-        if (x.g && !x.d && x.o !== DEV) { if (!dirtyNow[x.k]) pend[x.k] = first ? { g: x.g, s: x.s, n: x.n || 0, a: x.a || '', f: 1 } : { g: x.g, s: x.s, n: x.n || 0, a: x.a || '' }; }
+        if (x.g && !x.d && (x.o !== DEV || wantB.has(x.k))) {   // a picture this device sent itself but lost is read again too
+          if (!dirtyNow[x.k]) pend[x.k] = first ? { g: x.g, s: x.s, n: x.n || 0, a: x.a || '', f: 1 } : { g: x.g, s: x.s, n: x.n || 0, a: x.a || '' }; }
         else if (x.d || x.o === DEV || x.v != null) now.push(x);
       }
       jset('pt.pend', pend);
@@ -925,7 +1025,7 @@
   }
   const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('amatu') : null;
   if (bc) bc.onmessage = e => {
-    if (e.data && e.data.t === 'pulled' && e.data.keys) reloadCheck(e.data.keys);   // another tab of this browser read it first
+    if (e.data && e.data.t === 'pulled' && e.data.keys) { healCheck(e.data.keys); reloadCheck(e.data.keys); }   // another tab of this browser read it first
     listeners.forEach(f => { try { f('tab', e.data); } catch { } });
   };
 
@@ -953,6 +1053,7 @@
     flushFails = 0; flushNow();
     check().catch(() => { });
     checkVersion();
+    healCheck();
   }
   addEventListener('online', wake);
   addEventListener('focus', wake);
@@ -1514,7 +1615,7 @@
 
   window.AMATU = {
     SB_URL, SB_KEY, DEV, APP, rpc, drive, usage: () => rpc('amt_usage', { p_token: tok() }), sess, setSess: s => jset('pt.sess', s), owner, unlocked, touch, lock, enter, leave, flush, pull, ready, prepare, downloads,
-    pending, synced: () => +(lget('pt.synced') || 0), big: () => jget('pt.big', {}), cur, rtStart, rtStop,
+    pending, heal: () => heal(true), synced: () => +(lget('pt.synced') || 0), big: () => jget('pt.big', {}), cur, rtStart, rtStop,
     on: f => listeners.push(f), jget, jset, lget, lset, ldel,
     busyInfo: () => ({ busy: busy(), netBusy, work: Date.now() - workAt, rec: recorders.length, wantReload, input: Date.now() - lastInput, write: Date.now() - lastWrite, typedAfterWrite: lastType > lastWrite, dirty: Object.keys(dirty).length })
   };
@@ -1526,6 +1627,12 @@
   if (tracking()) {
     if (lget('pt.blobv') !== '1') { if (cur() > BLOB_SINCE) setCur(BLOB_SINCE); lset('pt.blobv', '1'); }
     for (const k of Object.keys(jget('pt.big', {}))) mark(k);
+  }
+  if (!window.AMATU.guest()) {
+    // pictures put back where an older page left markers: the databases this page opened, and once per version all of them
+    const all = lget('pt.healv') !== VER;
+    setTimeout(() => heal(all).then(() => { if (all) lset('pt.healv', VER); }).catch(e => console.warn('[amatu] perbaikan gambar', e)), isPortal ? 2500 : 1200);
+    if (!isPortal) setTimeout(() => healSoon(0), 6000);           // databases the app opened a little later
   }
   if (!isPortal) {
     if (window.AMATU.guest()) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fitInit); else fitInit(); }
