@@ -5,11 +5,17 @@
 (function () {
   'use strict';
   if (window.AMATU) return;
+  // ⌘⇧R (Mac) / Ctrl+Shift+R = the browser's hard reload, on every app. This is the first keydown listener of the page
+  // (window, capture), so it runs before any app handler and stops the event there: no app shortcut (Docs/Sheets/Slides
+  // "Rata kanan", XAUUSD "muat ulang"…) can preventDefault it any more. The default action is left alone → Chrome reloads.
+  addEventListener('keydown', e => {
+    if (e.shiftKey && !e.altKey && (e.metaKey || e.ctrlKey) && (e.code === 'KeyR' || e.key === 'r' || e.key === 'R')) e.stopImmediatePropagation();
+  }, true);
   const NativeWorker = window.Worker, nativeFetch = window.fetch;
 
   const SB_URL = 'https://ieyqxmzztoxgpvwexbkj.supabase.co';
   const SB_KEY = 'sb_publishable_o-PQxhkJJ8FG4mHYTUqEBw_uXv9n-eG';
-  const VER = '2026-12-03-live';
+  const VER = '2026-12-03-reload';
   const PORTAL = '/';
   const DRIVE_FN = SB_URL + '/functions/v1/amatu-drive/';
   const MAX_ROW = 25000000;     // bigger records stay on this device only
