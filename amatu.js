@@ -8,11 +8,20 @@
 
   const SB_URL = 'https://ieyqxmzztoxgpvwexbkj.supabase.co';
   const SB_KEY = 'sb_publishable_o-PQxhkJJ8FG4mHYTUqEBw_uXv9n-eG';
-  const VER = '2026-11-06-bg-load';
+  const VER = '2026-12-03-blobs';
   const PORTAL = '/';
   const DRIVE_FN = SB_URL + '/functions/v1/amatu-drive/';
   const MAX_ROW = 25000000;     // bigger records stay on this device only
   const BATCH = 3000000;
+  // Pictures and files inside a record (data: URLs, Blobs) travel as rows of their own, blob|<sha256>, sent once and
+  // shared by every record that holds them. Before, a document with photos went up whole after every edit, and once it
+  // passed MAX_ROW it silently stopped syncing (Amatu Docs 2026-12-03: 24.6 MB of scans, later edits never arrived).
+  const BLOB_MIN = 32768, SPLIT_MIN = 131072;
+  const BLOB_RE = /data:[\w.+\/-]{1,120}(?:;[\w.+-]+=[\w.+-]*)*;base64,[A-Za-z0-9+\/]{32768,}={0,2}|"[A-Za-z0-9+\/]{32768,}={0,2}"/g;
+  const BTOK = '\\u001bAMTB:', BTOK_END = '\\u001b';      // JSON escape text: ESC AMTB:<sha256> ESC
+  const BTOK_RE = /\\u001bAMTB:([0-9a-f]{64})\\u001b/g;
+  const BDB = 'pt-amatu-blobs';  // this device's copy of those rows (never synced itself)
+  const BLOB_SINCE = 24914;      // server head when blob rows came: a device reads again from here once (pt.blobv)
   const isPortal = location.pathname === PORTAL || location.pathname === '/index.html';
   const APP = isPortal ? 'portal' : (location.pathname.split('/')[1] || 'portal').toLowerCase();   // repo = Drive folder (one shared 10 GB pool)
 
@@ -352,7 +361,7 @@
 
   // ---------- IndexedDB helpers (untracked) ----------
   const reqP = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
-  async function dbNames() { try { return (await indexedDB.databases()).map(d => d.name).filter(Boolean); } catch { return []; } }
+  async function dbNames() { try { return (await indexedDB.databases()).map(d => d.name).filter(n => n && n !== BDB); } catch { return []; } }
   function openDb(name, version, upgrade) {
     return new Promise((res, rej) => {
       const r = version ? IDB.open.call(indexedDB, name, version) : IDB.open.call(indexedDB, name);
@@ -380,6 +389,93 @@
       r.onsuccess = () => { const c = r.result; if (c) { out.push({ key: c.primaryKey, value: c.value }); c.continue(); } else res(out); };
       r.onerror = () => rej(r.error);
     });
+  }
+
+  // ---------- pictures as rows of their own (blob|<sha256>) ----------
+  let bdbP = null;
+  function bdb() {
+    return bdbP || (bdbP = openDb(BDB, 1, db => { db.createObjectStore('b'); db.createObjectStore('hold'); }).then(db => {
+      db.onversionchange = () => { db.close(); bdbP = null; };
+      db.onclose = () => { bdbP = null; };
+      return db;
+    }, e => { bdbP = null; throw e; }));
+  }
+  async function btx(st, mode, f) {
+    const db = await bdb();
+    return new Promise((res, rej) => {
+      const tx = db.transaction(st, mode); let out;
+      try { out = f(tx.objectStore(st)); } catch (e) { try { tx.abort(); } catch { } rej(e); return; }
+      tx.oncomplete = () => res(out); tx.onerror = tx.onabort = () => rej(tx.error);
+    });
+  }
+  const bput = (st, list) => list.length ? btx(st, 'readwrite', s => { for (const [k, v] of list) IDB.put.call(s, v, k); }) : Promise.resolve();
+  const bdel = (st, keys) => keys.length ? btx(st, 'readwrite', s => { for (const k of keys) IDB.del.call(s, k); }) : Promise.resolve();
+  const bget = (st, keys) => btx(st, 'readonly', s => {
+    const m = new Map();
+    for (const k of keys) { const r = s.get(k); r.onsuccess = () => { if (r.result !== undefined) m.set(k, r.result); }; }
+    return m;
+  });
+  const bhas = keys => keys.length ? btx('b', 'readonly', s => {
+    const m = new Set();
+    for (const k of keys) { const r = s.getKey(k); r.onsuccess = () => { if (r.result !== undefined) m.add(k); }; }
+    return m;
+  }) : Promise.resolve(new Set());
+  async function sha(str) {
+    const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str)));
+    let h = ''; for (const b of d) h += (b < 16 ? '0' : '') + b.toString(16);
+    return h;
+  }
+  // Takes the pictures out of a record (its JSON / text), found: Map sha → picture. The record keeps a marker for each.
+  async function split(s, found) {
+    if (s.length < SPLIT_MIN) return s;
+    const re = new RegExp(BLOB_RE.source, 'g');
+    let out = '', at = 0, m;
+    while ((m = re.exec(s))) {
+      const q = m[0][0] === '"', body = q ? m[0].slice(1, -1) : m[0];
+      if (body.length < BLOB_MIN) continue;
+      const h = await sha(body);
+      found.set(h, body);
+      out += s.slice(at, m.index) + (q ? '"' : '') + BTOK + h + BTOK_END + (q ? '"' : '');
+      at = m.index + m[0].length;
+    }
+    return at ? out + s.slice(at) : s;
+  }
+  // Rows from the account: pictures go into the device cache, records get their pictures back. A record whose pictures
+  // have not come yet waits (pt.hold + store 'hold') and is applied as soon as the last one is here.
+  async function unblob(rows) {
+    const hold = jget('pt.hold', {}), out = [], dropHold = [];
+    let changed = false;
+    try {
+      const pics = rows.filter(r => r.k.startsWith('blob|') && !r.d && r.v != null && r.o !== DEV);
+      if (pics.length) await bput('b', pics.map(r => [r.k.slice(5), r.v]));
+      const work = rows.filter(r => !r.k.startsWith('blob|'));
+      for (const r of work) if (hold[r.k]) { delete hold[r.k]; dropHold.push(r.k); changed = true; }   // a newer state replaces the waiting one
+      const waitK = Object.keys(hold);
+      if (pics.length && waitK.length) {
+        const have = await bhas([...new Set(waitK.flatMap(k => hold[k]))]);
+        const free = waitK.filter(k => hold[k].every(h => have.has(h)));
+        if (free.length) {
+          const got = await bget('hold', free);
+          for (const k of free) { delete hold[k]; dropHold.push(k); if (got.has(k)) work.unshift(got.get(k)); }
+          changed = true;
+        }
+      }
+      const toHold = [];
+      for (const r of work) {
+        if (r.o === DEV || r.d || typeof r.v !== 'string' || r.v.indexOf(BTOK) < 0) { out.push(r); continue; }
+        const hs = [...new Set([...r.v.matchAll(BTOK_RE)].map(m => m[1]))];
+        const got = await bget('b', hs);
+        if (hs.every(h => got.has(h))) out.push(Object.assign({}, r, { v: r.v.replace(BTOK_RE, (_, h) => got.get(h)) }));
+        else { hold[r.k] = hs; toHold.push([r.k, r]); changed = true; }
+      }
+      await bdel('hold', dropHold.filter(k => !hold[k]));
+      await bput('hold', toHold);
+    } catch (e) {
+      console.warn('[amatu] gambar', e);
+      throw e;                                         // the read is repeated later, nothing is skipped
+    }
+    if (changed) jset('pt.hold', hold);
+    return out;
   }
 
   // ---------- push ----------
@@ -413,11 +509,7 @@
       return dbs[name];
     };
     const remoteKeys = async prefix => new Set(await rpc('amt_keys', { p_token: t, p_prefix: prefix }));
-    const addVal = (k, s) => {
-      if (pendFirst(k)) return;
-      if (s.length > MAX_ROW) { big[k] = s.length; return; }
-      delete big[k]; rows.push({ k, v: s });
-    };
+    const addVal = (k, s) => { if (!pendFirst(k)) rows.push({ k, v: s }); };
     const stores = new Set(keys.filter(k => k.startsWith('idbs|')).map(k => k.slice(5)));
     try {
       for (const k of keys) {
@@ -459,15 +551,33 @@
     } finally {
       for (const n in dbs) if (dbs[n]) dbs[n].close();
     }
+    // pictures out of the records; each one goes up once (the cache holds what the account has already)
+    const pics = new Map(), send = [];
+    for (const r of rows) {
+      if (r.v == null) { send.push(r); continue; }
+      const found = new Map();
+      r.v = await split(r.v, found);
+      if (r.v.length > MAX_ROW || [...found.values()].some(b => b.length > MAX_ROW)) { big[r.k] = r.v.length; continue; }
+      delete big[r.k];
+      for (const [h, b] of found) pics.set(h, b);
+      send.push(r);
+    }
     jset('pt.big', big);
+    let have = new Set(); try { have = await bhas([...pics.keys()]); } catch { }
+    const up = [...pics].filter(([h]) => !have.has(h)).map(([h, b]) => ({ k: 'blob|' + h, v: b }));
+    const all = up.concat(send);                     // pictures first: a record never arrives before its pictures
     let i = 0, pushed = 0;
-    while (i < rows.length) {
+    while (i < all.length) {
       const part = []; let size = 0;
-      while (i < rows.length && (!part.length || size + (rows[i].v || '').length < BATCH)) { size += (rows[i].v || '').length + rows[i].k.length; part.push(rows[i++]); }
+      while (i < all.length && (!part.length || size + (all[i].v || '').length < BATCH)) { size += (all[i].v || '').length + all[i].k.length; part.push(all[i++]); }
       const before = cur();
       const r = await drive('push', { t, rows: part, after: before, dev: DEV, app: APP });
       if (r && !r.gap && cur() === before && r.last) setCur(r.last);
       pushed += part.length;
+      const sent = part.filter(x => x.k.startsWith('blob|')).map(x => [x.k.slice(5), x.v]);
+      if (sent.length) await bput('b', sent).catch(() => { });
+      const hold = jget('pt.hold', {}), mine = part.filter(x => hold[x.k]).map(x => x.k);   // this device's newer state wins over a record still waiting for pictures
+      if (mine.length) { mine.forEach(k => delete hold[k]); jset('pt.hold', hold); await bdel('hold', mine).catch(() => { }); }
     }
     for (const k of keys) if (dirty[k] === snap[k]) delete dirty[k];
     dirtySave();
@@ -641,6 +751,7 @@
   }
   async function apply(rows, keys) {
     let n = 0;
+    rows = await unblob(rows);
     const schemas = jget('pt.schemas', {}), byDb = {}, dirtyNow = dirtyAll();
     const lsAll = !!dirtyNow.lsall;
     for (const r of rows) {
@@ -708,8 +819,10 @@
   async function wipe() {
     gen++;
     for (const k of lsKeys()) if (!local(k)) ldel(k);
-    for (const k of ['pt.cur', 'pt.schemas', 'pt.big', 'pt.synced', 'pt.miss', 'pt.pend', 'pt.pendmax', 'pt.fresh', 'pt.want', 'pt.drainer', ...dirtyFiles()]) ldel(k);
+    for (const k of ['pt.cur', 'pt.schemas', 'pt.big', 'pt.synced', 'pt.miss', 'pt.pend', 'pt.pendmax', 'pt.fresh', 'pt.want', 'pt.drainer', 'pt.hold', ...dirtyFiles()]) ldel(k);
     dirty = {}; dseq = 0;
+    if (bdbP) { try { (await bdbP).close(); } catch { } bdbP = null; }
+    await new Promise(res => { const r = IDB.drop.call(indexedDB, BDB); r.onsuccess = r.onerror = res; r.onblocked = () => setTimeout(res, 3000); });
     for (const name of await dbNames()) {
       await new Promise(res => { const r = IDB.drop.call(indexedDB, name); r.onsuccess = r.onerror = res; r.onblocked = () => setTimeout(res, 3000); });
     }
@@ -1361,6 +1474,12 @@
   // Docs / Sheets / Slides share links (?share=<key>) open for anyone who has the link, without the portal sign-in.
   const shareGuest = !isPortal && /[?&]share=[\w-]{20,}/.test(location.search);
   window.AMATU.guest = () => shareGuest && !unlocked();
+  // First run of the picture rows: an older open tab may have stored a record with markers in it, so read the account again
+  // from that point; and records that were too big to send before go up now.
+  if (tracking()) {
+    if (lget('pt.blobv') !== '1') { if (cur() > BLOB_SINCE) setCur(BLOB_SINCE); lset('pt.blobv', '1'); }
+    for (const k of Object.keys(jget('pt.big', {}))) mark(k);
+  }
   if (!isPortal) {
     if (window.AMATU.guest()) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fitInit); else fitInit(); }
     else appGuard();
