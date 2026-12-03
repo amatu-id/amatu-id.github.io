@@ -16,6 +16,12 @@
   const isPortal = location.pathname === PORTAL || location.pathname === '/index.html';
   const APP = isPortal ? 'portal' : (location.pathname.split('/')[1] || 'portal').toLowerCase();   // repo = Drive folder (one shared 10 GB pool)
 
+  // ---------- app switcher: the app logo opens a left panel with the office apps (/apps-menu.js) ----------
+  if (/^(docs|spreadsheet|msproject|notes|presentation|canva|autocad|corel|sketchup)$/.test(APP)) {
+    const sm = document.createElement('script'); sm.src = '/apps-menu.js?v=1'; sm.async = true;
+    (document.head || document.documentElement).appendChild(sm);
+  }
+
   // ---------- keep running in the background: window minimized, other tab, screen off ----------
   // Pages without the portal sign-in can load only this part: <script src="/amatu.js" data-bg-only></script>
   if (!isPortal) keepRunning();
