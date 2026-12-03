@@ -17,8 +17,8 @@
   const APP = isPortal ? 'portal' : (location.pathname.split('/')[1] || 'portal').toLowerCase();   // repo = Drive folder (one shared 10 GB pool)
 
   // ---------- app switcher: the app logo opens a left panel with the office apps (/apps-menu.js) ----------
-  if (/^(docs|spreadsheet|msproject|notes|presentation|canva|autocad|corel|sketchup)$/.test(APP)) {
-    const sm = document.createElement('script'); sm.src = '/apps-menu.js?v=2'; sm.async = true;
+  if (/^(docs|spreadsheet|msproject|notes|presentation|canva|autocad|corel|sketchup|saku)$/.test(APP)) {
+    const sm = document.createElement('script'); sm.src = '/apps-menu.js?v=3'; sm.async = true;
     (document.head || document.documentElement).appendChild(sm);
   }
 
