@@ -5,10 +5,11 @@
 (function () {
   'use strict';
   if (window.AMATU) return;
+  const NativeWorker = window.Worker, nativeFetch = window.fetch;
 
   const SB_URL = 'https://ieyqxmzztoxgpvwexbkj.supabase.co';
   const SB_KEY = 'sb_publishable_o-PQxhkJJ8FG4mHYTUqEBw_uXv9n-eG';
-  const VER = '2026-12-03-blobs';
+  const VER = '2026-12-03-live';
   const PORTAL = '/';
   const DRIVE_FN = SB_URL + '/functions/v1/amatu-drive/';
   const MAX_ROW = 25000000;     // bigger records stay on this device only
@@ -76,7 +77,7 @@
     let worker = null, release = null;
     function onHidden() {
       if (!worker) try {
-        worker = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),200)'], { type: 'text/javascript' })));
+        worker = new NativeWorker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),200)'], { type: 'text/javascript' })));
         worker.onmessage = tick;
       } catch (e) { worker = null; }
       if (navigator.locks && !release) navigator.locks.request(lockName, () => document.hidden ? new Promise(r => { release = r; }) : null).catch(() => { });
@@ -323,9 +324,11 @@
     clearTimeout(flushT); flushT = setTimeout(flushNow, Math.max(0, Math.min(400, flushBy - lastWrite)));
   }
   function flushNow() { flushBy = 0; clearTimeout(flushT); flush().catch(() => { }); }
+  let unloading = false;   // set right before this file reloads the page
   const readLs = new Set(), openedDb = new Set();   // what this page really uses: only those changes need a reload
   SP.getItem = function (k) { if (this === LS) readLs.add(String(k)); return raw.get.call(this, k); };
   SP.setItem = function (k, v) {
+    if (unloading && this === LS) return;
     const same = this === LS && raw.get.call(this, k) === String(v), r = raw.set.call(this, k, v);
     if (this === LS) { lastWrite = Date.now(); if (!same && !noSync(String(k))) mark('ls:' + k); }
     return r;
@@ -344,14 +347,17 @@
     const where = st => [st.transaction.db.name, st.name];
     const ok = (req, f) => { try { req.addEventListener('success', f); } catch { } return req; };
     const markRec = (db, st, key) => { mark('idbschema|' + E(db)); mark(idbK(db, st, key)); };
+    // While this file reloads the page for another device's change, an app saving its old copy on unload would write
+    // that copy back over the change (Collage, Amatu Cut): the page was idle and saved already, so such writes are dropped.
+    const stale = st => { if (!unloading) return; try { st.transaction.abort(); } catch { } };
     const markStore = (db, st) => { mark('idbschema|' + E(db)); mark('idbs|' + E(db) + '|' + E(st)); };
-    OS.put = function () { const req = IDB.put.apply(this, arguments); const [db, st] = where(this); return ok(req, () => markRec(db, st, req.result)); };
-    OS.add = function () { const req = IDB.add.apply(this, arguments); const [db, st] = where(this); return ok(req, () => markRec(db, st, req.result)); };
+    OS.put = function () { const req = IDB.put.apply(this, arguments); stale(this); const [db, st] = where(this); return ok(req, () => markRec(db, st, req.result)); };
+    OS.add = function () { const req = IDB.add.apply(this, arguments); stale(this); const [db, st] = where(this); return ok(req, () => markRec(db, st, req.result)); };
     OS.delete = function (q) {
-      const req = IDB.del.apply(this, arguments); const [db, st] = where(this);
+      const req = IDB.del.apply(this, arguments); stale(this); const [db, st] = where(this);
       return ok(req, () => (q instanceof IDBKeyRange ? markStore(db, st) : markRec(db, st, q)));
     };
-    OS.clear = function () { const req = IDB.clear.apply(this, arguments); const [db, st] = where(this); return ok(req, () => markStore(db, st)); };
+    OS.clear = function () { const req = IDB.clear.apply(this, arguments); stale(this); const [db, st] = where(this); return ok(req, () => markStore(db, st)); };
     const curStore = c => { const s = c.source; return s instanceof IDBIndex ? s.objectStore : s; };
     CU.update = function () { const req = IDB.cupd.apply(this, arguments); const s = curStore(this), pk = this.primaryKey, [db, st] = where(s); return ok(req, () => markRec(db, st, pk)); };
     CU.delete = function () { const req = IDB.cdel.apply(this, arguments); const s = curStore(this), pk = this.primaryKey, [db, st] = where(s); return ok(req, () => markRec(db, st, pk)); };
@@ -953,7 +959,9 @@
   // the page reloads itself as soon as nothing is lost by it. Only for data this page really uses.
   // QUIET: apps that update themselves (own server sync, Playlist, Games) or tools where a reload would stop running work.
   // ASK: audio apps, a reload would cut the sound.
-  const QUIET = /^(saku|notes|planner|calc|english|mandarin|playlist|games|btcusdt|xauusd|scalping|exness|tradingview|translator|paparan|prime|drone|msproject|maps|downloader|background|enhance|scan|totext|collage|pdf|capcut|shortlink|fingerprint)$/;
+  // Collage, PDF, Amatu Cut, Scan, ToText and Fingerprint left QUIET 2026-12-03: they read their data once and never
+  // showed another device's work (and Collage wrote its old copy back over it). busy() now also waits for running work.
+  const QUIET = /^(saku|notes|planner|calc|english|mandarin|playlist|games|btcusdt|xauusd|scalping|exness|tradingview|translator|paparan|prime|drone|msproject|maps|downloader|background|enhance|shortlink)$/;
   const ASK = /^(guitars|piano)$/;
   function announce(keys) {
     for (const k of keys) if (k.startsWith('ls:')) {
@@ -961,6 +969,7 @@
       try { dispatchEvent(new StorageEvent('storage', { key, newValue: lget(key), url: location.href, storageArea: LS })); } catch { }
     }
     try { dispatchEvent(new CustomEvent('amatu:change', { detail: { keys } })); } catch { }
+    try { document.dispatchEvent(new CustomEvent('amatu:change', { detail: { keys } })); } catch { }   // some apps listen on document
   }
   let lastInput = 0, lastType = 0, wantReload = false, reloadT = 0, askedAt = 0;
   if (!isPortal) {
@@ -975,8 +984,36 @@
     wantReload = true;
     reloadSoon();
   }
+  // Work an app does without the user touching it (export, OCR, AI, upload, recording): a reload would cut it off.
+  let netBusy = 0, workAt = 0;
+  const recorders = [];
+  if (!isPortal) {
+    if (nativeFetch) window.fetch = function (input) {
+      const url = typeof input === 'string' ? input : (input && input.url) || '';
+      if (String(url).startsWith(SB_URL)) return nativeFetch.apply(this, arguments);
+      netBusy++;
+      const done = () => { netBusy--; workAt = Date.now(); };
+      const p = nativeFetch.apply(this, arguments); p.then(done, done); return p;
+    };
+    if (NativeWorker) {
+      const W = function (...a) {
+        const w = new NativeWorker(...a), pm = w.postMessage;
+        w.addEventListener('message', () => { workAt = Date.now(); });
+        w.postMessage = function () { workAt = Date.now(); return pm.apply(w, arguments); };
+        return w;
+      };
+      W.prototype = NativeWorker.prototype;
+      window.Worker = W;
+    }
+    if (window.MediaRecorder) {
+      const NR = window.MediaRecorder, R = function (...a) { const r = new NR(...a); recorders.push(r); return r; };
+      R.prototype = NR.prototype; R.isTypeSupported = NR.isTypeSupported.bind(NR);
+      window.MediaRecorder = R;
+    }
+  }
   function busy() {   // is there anything a reload would destroy right now?
     const now = Date.now();
+    if (netBusy > 0 || now - workAt < 4000 || recorders.some(r => r.state === 'recording')) return true;
     if ((typeof pinBox !== 'undefined' && pinBox) || document.querySelector('dialog[open],[aria-modal="true"]') || document.fullscreenElement) return true;
     if ([...document.querySelectorAll('audio,video')].some(m => !m.paused && !m.ended)) return true;
     if (lastType > lastWrite) return true;                        // typed something the app has not stored yet
@@ -1000,6 +1037,9 @@
       sessionStorage.setItem('pt.reloads', JSON.stringify(log));
       sessionStorage.setItem('pt.scroll', JSON.stringify({ p: location.pathname, x: scrollX, y: scrollY }));
     } catch { }
+    unloading = true;
+    addEventListener('pageshow', e => { if (e.persisted) unloading = false; }, { once: true });
+    setTimeout(() => { unloading = false; }, 4000);   // still here: the reload was cancelled (a "leave page?" prompt)
     location.reload();
   }
   if (!isPortal) addEventListener('load', () => {
@@ -1469,7 +1509,8 @@
   window.AMATU = {
     SB_URL, SB_KEY, DEV, APP, rpc, drive, usage: () => rpc('amt_usage', { p_token: tok() }), sess, setSess: s => jset('pt.sess', s), owner, unlocked, touch, lock, enter, leave, flush, pull, ready, prepare, downloads,
     pending, synced: () => +(lget('pt.synced') || 0), big: () => jget('pt.big', {}), cur, rtStart, rtStop,
-    on: f => listeners.push(f), jget, jset, lget, lset, ldel
+    on: f => listeners.push(f), jget, jset, lget, lset, ldel,
+    busyInfo: () => ({ busy: busy(), netBusy, work: Date.now() - workAt, rec: recorders.length, wantReload, input: Date.now() - lastInput, write: Date.now() - lastWrite, typedAfterWrite: lastType > lastWrite, dirty: Object.keys(dirty).length })
   };
   // Docs / Sheets / Slides share links (?share=<key>) open for anyone who has the link, without the portal sign-in.
   const shareGuest = !isPortal && /[?&]share=[\w-]{20,}/.test(location.search);
