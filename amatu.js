@@ -18,7 +18,7 @@
 
   // ---------- app switcher: the app logo opens a left panel with the office apps (/apps-menu.js) ----------
   if (/^(docs|spreadsheet|msproject|notes|presentation|canva|autocad|corel|sketchup)$/.test(APP)) {
-    const sm = document.createElement('script'); sm.src = '/apps-menu.js?v=1'; sm.async = true;
+    const sm = document.createElement('script'); sm.src = '/apps-menu.js?v=2'; sm.async = true;
     (document.head || document.documentElement).appendChild(sm);
   }
 
