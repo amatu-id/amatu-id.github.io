@@ -15,7 +15,7 @@
 
   const SB_URL = 'https://ieyqxmzztoxgpvwexbkj.supabase.co';
   const SB_KEY = 'sb_publishable_o-PQxhkJJ8FG4mHYTUqEBw_uXv9n-eG';
-  const VER = '2026-12-03-heal';
+  const VER = '2026-12-04-direct';
   const PORTAL = '/';
   const DRIVE_FN = SB_URL + '/functions/v1/amatu-drive/';
   const MAX_ROW = 25000000;     // bigger records stay on this device only
@@ -957,10 +957,12 @@
     const prev = owner(), first = prev !== u;
     jset('pt.unlock', { u, at: Date.now() });
     if (first) {
-      if (prev || !(await hasLocalData())) { onStep && onStep('Menyiapkan perangkat'); await wipe(); lset('pt.owner', u); setCur(0); }
+      // data left by apps opened without signing in (direct access) is this device's only, never the account's
+      if (prev || lget('pt.guest') || !(await hasLocalData())) { onStep && onStep('Menyiapkan perangkat'); await wipe(); lset('pt.owner', u); setCur(0); }
       else { lset('pt.owner', u); setCur(0); await adopt(); }
       lset('pt.fresh', u);
     }
+    ldel('pt.guest');
     onStep && onStep('Memuat data akun');
     flush().catch(e => console.warn('[amatu] flush', e));
     const read = pull();
@@ -1621,7 +1623,56 @@
   };
   // Docs / Sheets / Slides share links (?share=<key>) open for anyone who has the link, without the portal sign-in.
   const shareGuest = !isPortal && /[?&]share=[\w-]{20,}/.test(location.search);
-  window.AMATU.guest = () => shareGuest && !unlocked();
+
+  // ---------- direct access: amatu-id.github.io/<app> opens without the portal sign-in ----------
+  // Portal → Pengaturan → Akses Langsung (admin) = {on, off: [app ids that still need the portal]} in amt_config, cached
+  // in pt.cfg. Only a device that holds no account's data (never signed in, or signed out) runs an app this way: nothing
+  // syncs, the data stays on this device and is cleared when an account signs in here. A device that holds an account's
+  // data keeps its PIN. The back tab leads to the portal, which asks for the sign-in.
+  const DIRECT_DEF = { on: true, off: [] };
+  const directOk = (app, c) => { const d = (c || jget('pt.cfg', null) || {}).direct || DIRECT_DEF; return !!d.on && !(d.off || []).includes(app); };
+  function cfgLoad() {
+    const s = sess();
+    return rpc('amt_cfg', { p_token: (s && s.t) || null }).then(c => { if (c && c.direct) jset('pt.cfg', { direct: c.direct, admin: !!c.admin, at: Date.now() }); return c; });
+  }
+  async function cfgSet(direct) {
+    const r = await rpc('amt_cfg_set', { p_token: tok(), p_k: 'direct', p_v: direct });
+    if (r && r.error) { const e = new Error(r.error); e.code = r.error; throw e; }
+    jset('pt.cfg', { direct: r.direct, admin: !!r.admin, at: Date.now() });
+    return r;
+  }
+  const directGuest = !isPortal && !shareGuest && !unlocked() && !sess() && !owner() && directOk(APP);
+  Object.assign(window.AMATU, { cfg: () => jget('pt.cfg', null), cfgLoad, cfgSet, directOk, direct: () => directGuest });
+  function directMode() {
+    gated = true;            // no account on this device: nothing is recorded or sent
+    lset('pt.guest', '1');
+    const ready = () => { homeButton(); guestNote(); };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready); else ready();
+    fitInit();
+    // the setting may have changed since this device read it
+    cfgLoad().then(c => {
+      if (c && c.direct && !directOk(APP, c) && !unlocked()) { document.documentElement.style.visibility = 'hidden'; goPortal(); }
+    }).catch(() => { });
+    // signed in on the portal in another tab: leave guest mode (this also lets go of the databases the sign-in clears)
+    addEventListener('storage', e => { if (e.key === 'pt.sess' || e.key === 'pt.unlock' || e.key === 'pt.owner') location.reload(); });
+  }
+  function guestNote() {
+    try { if (sessionStorage.getItem('pt.gnote')) return; sessionStorage.setItem('pt.gnote', '1'); } catch { }
+    const d = document.createElement('div');
+    d.id = 'amatu-gnote';
+    d.innerHTML = '<style>#amatu-gnote{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147483601;display:flex;gap:10px;align-items:center;' +
+      'max-width:calc(100vw - 32px);box-sizing:border-box;padding:8px 8px 8px 14px;border-radius:12px;background:rgba(20,22,30,.86);color:#fff;' +
+      'font:500 13px/1.35 -apple-system,system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.3);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);transition:opacity .4s}' +
+      '#amatu-gnote button{font:inherit;border:0;border-radius:8px;padding:5px 10px;background:#fff;color:#111;cursor:pointer;white-space:nowrap}' +
+      '#amatu-gnote button+button{background:transparent;color:#fff;padding:5px 6px}</style>' +
+      '<span>Tanpa login · data tersimpan di perangkat ini saja</span><button>Masuk Portal</button><button aria-label="Tutup">✕</button>';
+    const [inBtn, xBtn] = d.querySelectorAll('button'), bye = () => { d.style.opacity = '0'; setTimeout(() => d.remove(), 400); };
+    inBtn.onclick = () => { location.href = PORTAL; };
+    xBtn.onclick = bye;
+    setTimeout(bye, 8000);
+    document.body.appendChild(d);
+  }
+  window.AMATU.guest = () => (shareGuest || directGuest) && !unlocked();
   // First run of the picture rows: an older open tab may have stored a record with markers in it, so read the account again
   // from that point; and records that were too big to send before go up now.
   if (tracking()) {
@@ -1635,7 +1686,8 @@
     if (!isPortal) setTimeout(() => healSoon(0), 6000);           // databases the app opened a little later
   }
   if (!isPortal) {
-    if (window.AMATU.guest()) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fitInit); else fitInit(); }
+    if (directGuest) directMode();
+    else if (window.AMATU.guest()) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fitInit); else fitInit(); }
     else appGuard();
   }
 })();

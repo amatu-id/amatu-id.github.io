@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Portal AMATU</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230f172a'/%3E%3Cpath d='M18 48 32 14l14 34M23 37h18' fill='none' stroke='%23fbbf24' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-<script src="/amatu.js?v=20261203"></script>
+<script src="/amatu.js?v=20261204"></script>
 <script>
 (function () {
   var r = document.documentElement;
@@ -1759,6 +1759,7 @@ function settings() {
     '<div class="sec"><h3>Keamanan</h3><div class="grp">' +
     row(ri('#ff3b30', 'lock'), 'Kunci otomatis', opts('idle', [[5, '5 mnt'], [15, '15 mnt'], [30, '30 mnt'], [60, '1 jam'], [0, 'Tidak pernah']])) +
     brow('cpin', ri('#ff9500', 'key'), 'Ganti PIN') + brow('cpass', ri('#8e8e93', 'key'), 'Ganti Password') + brow('lk', ri('#5856d6', 'lock'), 'Kunci Sekarang') + '</div></div>' +
+    '<div class="sec" id="dacc" hidden></div>' +
     (hidden.length ? '<div class="sec"><h3>Disembunyikan</h3><div class="grp">' + hidden.map(id => '<div class="row"><span class="rl">' + icon(m[id], '--ic:30px') + '<span>' + esc(m[id].name) + '</span></span><button class="tbtn" style="font-size:15px" data-show="' + esc(id) + '">Tampilkan</button></div>').join('') + '</div></div>' : '') +
     '<div class="sec"><h3>Sinkronisasi</h3><div class="grp">' + brow('syn', ri('#34c759', 'refresh'), '<span id="syt" class="mut" style="font-size:14px">…</span>', 'Sinkron') + '</div></div>' +
     '<div class="sec"><h3>Penyimpanan Google Drive</h3><div class="grp" id="drv"><div class="dsum soft">Memuat…</div></div></div>' +
@@ -1785,7 +1786,36 @@ function settings() {
     $('#out', el).onclick = logout;
     syncText(el);
     driveUsage(el);
+    directSettings(el);
   });
+}
+// Akses Langsung (admin only): which apps open at amatu-id.github.io/<app> without the portal sign-in. One setting for
+// every visitor (amt_config 'direct'); amatu.js reads it on each app page.
+function directSettings(el) {
+  const box = $('#dacc', el); if (!box || !A.cfgLoad) return;
+  let c = A.cfg(), busy = false;
+  const draw = () => {
+    if (!c || !c.admin || !c.direct) { box.hidden = true; return; }
+    const d = c.direct, off = d.off || [], m = items(), sw = (attr, on) => '<label class="switch"><input type="checkbox" ' + attr + (on ? ' checked' : '') + '><i></i></label>';
+    box.hidden = false;
+    box.innerHTML = '<h3>Akses Langsung Aplikasi</h3><div class="grp">' +
+      row(ri('#34c759', 'link'), 'Buka aplikasi tanpa login', sw('id="dall"', d.on)) +
+      (d.on ? APPS.map(a => '<div class="row"><span class="rl">' + icon(m[a.id], '--ic:30px') + '<span>' + esc(a.name) +
+        '<div class="soft" style="font-size:12px">amatu-id.github.io/' + esc(a.id) + '</div></span></span>' + sw('data-da="' + esc(a.id) + '"', !off.includes(a.id)) + '</div>').join('') : '') +
+      '</div><div class="soft" style="font-size:13px;margin:7px 16px 0">' + (d.on
+        ? 'Aplikasi yang aktif bisa dibuka langsung lewat alamatnya tanpa masuk Portal. Tanpa login, data hanya tersimpan di perangkat itu (tidak tersinkron) dan dihapus saat akun masuk di perangkat itu. Tombol kembali ke Portal tetap meminta login.'
+        : 'Mati: setiap aplikasi harus dibuka lewat Portal AMATU dengan login.') + '</div>';
+    $('#dall', box).onchange = e => put({ on: e.target.checked, off });
+    $$('[data-da]', box).forEach(x => x.onchange = () => put({ on: true, off: x.checked ? off.filter(i => i !== x.dataset.da) : [...off, x.dataset.da] }));
+  };
+  async function put(direct) {
+    if (busy) return draw(); busy = true;
+    try { c = await A.cfgSet(direct); toast(direct.on ? 'Akses langsung disimpan' : 'Akses langsung dimatikan'); }
+    catch (e) { toast(e.code === 'admin' ? 'Hanya admin yang bisa mengubah ini.' : errText(e)); }
+    finally { busy = false; draw(); }
+  }
+  draw();
+  A.cfgLoad().then(r => { if (r) { c = { direct: r.direct, admin: !!r.admin }; draw(); } }).catch(() => { });
 }
 const fmtN = (x, d) => String(+x.toFixed(d)).replace('.', ',');
 const fmtB = b => b >= 1073741824 ? fmtN(b / 1073741824, 2) + ' GB' : b >= 1048576 ? fmtN(b / 1048576, b >= 104857600 ? 0 : 1) + ' MB' : Math.max(0, Math.round(b / 1024)) + ' KB';
@@ -1879,7 +1909,7 @@ addEventListener('visibilitychange', () => {
 // ---------- this page updates itself ----------
 // The portal stays open for days (pinned tab, Home Screen app) and amatu.js never reloads it, while the app list lives
 // in this file: when it comes back to the front (at most every 5 min) look for a newer version and reload if idle.
-const PORTAL_VER = '2026-12-03-heal';
+const PORTAL_VER = '2026-12-04-direct';
 let pvAt = Date.now();
 function portalUpdate() {
   if (document.visibilityState !== 'visible' || Date.now() - pvAt < 300000) return;
