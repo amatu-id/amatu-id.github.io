@@ -15,7 +15,7 @@
 
   const SB_URL = 'https://ieyqxmzztoxgpvwexbkj.supabase.co';
   const SB_KEY = 'sb_publishable_o-PQxhkJJ8FG4mHYTUqEBw_uXv9n-eG';
-  const VER = '2026-12-04-direct';
+  const VER = '2026-12-04-docs-live';
   const PORTAL = '/';
   const DRIVE_FN = SB_URL + '/functions/v1/amatu-drive/';
   const MAX_ROW = 25000000;     // bigger records stay on this device only
@@ -1070,7 +1070,8 @@
   // ASK: audio apps, a reload would cut the sound.
   // Collage, PDF, Amatu Cut, Scan, ToText and Fingerprint left QUIET 2026-12-03: they read their data once and never
   // showed another device's work (and Collage wrote its old copy back over it). busy() now also waits for running work.
-  const QUIET = /^(saku|notes|planner|calc|english|mandarin|playlist|games|btcusdt|xauusd|scalping|exness|tradingview|translator|paparan|prime|drone|msproject|maps|downloader|background|enhance|shortlink)$/;
+  // docs: merges a change from another device into the open document itself (no reload — that threw you back to page 1)
+  const QUIET = /^(saku|notes|planner|calc|english|mandarin|playlist|games|btcusdt|xauusd|scalping|exness|tradingview|translator|paparan|prime|drone|msproject|maps|downloader|background|enhance|shortlink|docs)$/;
   const ASK = /^(guitars|piano)$/;
   function announce(keys) {
     for (const k of keys) if (k.startsWith('ls:')) {
