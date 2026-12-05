@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Portal AMATU</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230f172a'/%3E%3Cpath d='M18 48 32 14l14 34M23 37h18' fill='none' stroke='%23fbbf24' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-<script src="/amatu.js?v=20261204"></script>
+<script src="/amatu.js?v=20261205"></script>
 <script>
 (function () {
   var r = document.documentElement;
@@ -1909,7 +1909,7 @@ addEventListener('visibilitychange', () => {
 // ---------- this page updates itself ----------
 // The portal stays open for days (pinned tab, Home Screen app) and amatu.js never reloads it, while the app list lives
 // in this file: when it comes back to the front (at most every 5 min) look for a newer version and reload if idle.
-const PORTAL_VER = '2026-12-04-docs-live';
+const PORTAL_VER = '2026-12-05-ruang';
 let pvAt = Date.now();
 function portalUpdate() {
   if (document.visibilityState !== 'visible' || Date.now() - pvAt < 300000) return;

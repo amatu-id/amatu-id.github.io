@@ -15,7 +15,7 @@
 
   const SB_URL = 'https://ieyqxmzztoxgpvwexbkj.supabase.co';
   const SB_KEY = 'sb_publishable_o-PQxhkJJ8FG4mHYTUqEBw_uXv9n-eG';
-  const VER = '2026-12-04-docs-live';
+  const VER = '2026-12-05-ruang';
   const PORTAL = '/';
   const DRIVE_FN = SB_URL + '/functions/v1/amatu-drive/';
   const MAX_ROW = 25000000;     // bigger records stay on this device only
@@ -139,9 +139,30 @@
   const LS = window.localStorage;
   const SP = Storage.prototype;
   const raw = { get: SP.getItem, set: SP.setItem, del: SP.removeItem, clear: SP.clear };
-  const lget = k => { try { return raw.get.call(LS, k); } catch { return null; } };
-  const lset = (k, v) => { try { raw.set.call(LS, k, v); return true; } catch { return false; } };
-  const ldel = k => { try { raw.del.call(LS, k); } catch { } };
+  // A full localStorage (5 MB a site, shared by every app here) must never lock the account out. 2026-12-05: Notes kept
+  // 3.3 MB there, the 'unlocked' mark after a right PIN failed to save without a sound and every app sent the user back to
+  // the PIN screen. So: (1) caches the apps fill again from the network are dropped to make room; (2) the few small
+  // sign-in marks fall back to a cookie when there is still no room. The session token itself never goes in a cookie.
+  const CACHE = /^pt\.(pl\.(af|diag|inv)|dl\.inv|maps\.(style|ov)|tradingview\.(list\..+|tick)|exness\.(cal|ref|x247))$/;
+  const CK = { 'pt.unlock': 'amt_ul', 'pt.owner': 'amt_ow', 'pt.haspin': 'amt_hp' };
+  const ckGet = n => { try { const m = document.cookie.match('(?:^|; )' + n + '=([^;]*)'); return m ? decodeURIComponent(m[1]) : null; } catch { return null; } };
+  const ckSet = (n, v) => { try { document.cookie = n + '=' + (v == null ? '; max-age=0' : encodeURIComponent(v) + '; max-age=31536000') + '; path=/; SameSite=Strict' + (location.protocol === 'https:' ? '; Secure' : ''); } catch { } };
+  function makeRoom() {
+    let freed = 0;
+    try { for (let i = LS.length - 1; i >= 0; i--) { const k = LS.key(i); if (k && CACHE.test(k)) { freed += k.length + (raw.get.call(LS, k) || '').length; raw.del.call(LS, k); } } } catch { }
+    if (freed) console.warn('[amatu] penyimpanan browser penuh: cache dihapus', freed, 'karakter');
+    return freed > 0;
+  }
+  const put = (k, v) => { try { raw.set.call(LS, k, v); return true; } catch { return false; } };
+  const lget = k => { let v = null; try { v = raw.get.call(LS, k); } catch { } return v == null && CK[k] ? ckGet(CK[k]) : v; };
+  function lset(k, v) {
+    if (put(k, v) || (makeRoom() && put(k, v))) { if (CK[k] && ckGet(CK[k]) != null) ckSet(CK[k], null); return true; }
+    if (!CK[k]) return false;
+    try { raw.del.call(LS, k); } catch { }       // an older value left there would win over the cookie
+    ckSet(CK[k], v); console.warn('[amatu] penyimpanan browser penuh:', k, 'disimpan di cookie');
+    return ckGet(CK[k]) === String(v);
+  }
+  const ldel = k => { try { raw.del.call(LS, k); } catch { } if (CK[k] && ckGet(CK[k]) != null) ckSet(CK[k], null); };
   const jget = (k, d) => { try { const v = lget(k); return v == null ? d : JSON.parse(v); } catch { return d; } };
   const jset = (k, v) => lset(k, JSON.stringify(v));
   const local = k => k.startsWith('pt.');           // device-only keys of the portal itself
@@ -335,7 +356,10 @@
   SP.getItem = function (k) { if (this === LS) readLs.add(String(k)); return raw.get.call(this, k); };
   SP.setItem = function (k, v) {
     if (unloading && this === LS) return;
-    const same = this === LS && raw.get.call(this, k) === String(v), r = raw.set.call(this, k, v);
+    const same = this === LS && raw.get.call(this, k) === String(v);
+    let r;
+    try { r = raw.set.call(this, k, v); }
+    catch (e) { if (this !== LS || !makeRoom()) throw e; r = raw.set.call(this, k, v); }   // full: drop caches, try once more
     if (this === LS) { lastWrite = Date.now(); if (!same && !noSync(String(k))) mark('ls:' + k); }
     return r;
   };
