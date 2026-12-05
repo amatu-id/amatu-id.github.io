@@ -15,7 +15,7 @@
 
   const SB_URL = 'https://ieyqxmzztoxgpvwexbkj.supabase.co';
   const SB_KEY = 'sb_publishable_o-PQxhkJJ8FG4mHYTUqEBw_uXv9n-eG';
-  const VER = '2026-12-05-ruang';
+  const VER = '2026-12-05-notes-idb';
   const PORTAL = '/';
   const DRIVE_FN = SB_URL + '/functions/v1/amatu-drive/';
   const MAX_ROW = 25000000;     // bigger records stay on this device only
@@ -316,6 +316,7 @@
     return k;
   }
   const E = encodeURIComponent, D = decodeURIComponent;
+  const devDbKey = k => /^idb(schema|s|db)?\|pt-/.test(k);   // see syncDbNames
   const idbK = (db, st, key) => 'idb|' + E(db) + '|' + E(st) + '|' + JSON.stringify(encKey(key));
 
   // ---------- change tracking ----------
@@ -342,7 +343,7 @@
   function dirtyAll() { const d = Object.assign({}, dirty); for (const f of dirtyFiles()) if (f !== DK) Object.assign(d, fileMap(jget(f, null))); return d; }
   const tracking = () => { const s = sess(); return !!(s && owner() === s.u); };
   function mark(k) {
-    if (!tracking() || gated || waiting(k)) return;
+    if (!tracking() || gated || waiting(k) || devDbKey(k)) return;
     dirty[k] = ++dseq;
     lastWrite = Date.now();
     clearTimeout(dSaveT); dSaveT = setTimeout(dirtySave, 50);
@@ -401,6 +402,9 @@
   // ---------- IndexedDB helpers (untracked) ----------
   const reqP = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
   async function dbNames() { try { return (await indexedDB.databases()).map(d => d.name).filter(n => n && n !== BDB); } catch { return []; } }
+  // Databases named pt-… are this device's own (Notes keeps its copy there, it syncs itself): never sent, never adopted,
+  // only dropped with the rest when another account signs in here.
+  const syncDbNames = async () => (await dbNames()).filter(n => !/^pt-/.test(n));
   function openDb(name, version, upgrade) {
     return new Promise((res, rej) => {
       const r = version ? IDB.open.call(indexedDB, name, version) : IDB.open.call(indexedDB, name);
@@ -556,7 +560,7 @@
   async function doHeal(all) {
     const want = new Set(), fixedDb = new Set(), fixedLs = [];
     let fixed = 0;
-    for (const name of await dbNames()) {
+    for (const name of await syncDbNames()) {
       if (!all && !openedDb.has(name)) continue;
       const db = await openDb(name).catch(() => null); if (!db) continue;
       try {
@@ -963,10 +967,10 @@
       await new Promise(res => { const r = IDB.drop.call(indexedDB, name); r.onsuccess = r.onerror = res; r.onblocked = () => setTimeout(res, 3000); });
     }
   }
-  async function hasLocalData() { return lsKeys().some(k => !local(k)) || (await dbNames()).length > 0; }
+  async function hasLocalData() { return lsKeys().some(k => !local(k)) || (await syncDbNames()).length > 0; }
   async function adopt() {      // first sign-in on a device that already holds unowned app data
     for (const k of lsKeys()) if (!noSync(k)) mark('ls:' + k);
-    for (const name of await dbNames()) {
+    for (const name of await syncDbNames()) {
       const db = await openDb(name).catch(() => null);
       if (!db) continue;
       mark('idbschema|' + E(name));
