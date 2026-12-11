@@ -464,6 +464,7 @@ const P_ = {
   chartpro: '<path d="M3.5 14l5-5.5 4 3L20.5 4"/><path d="M5 20v-2.5M9.5 20v-4M14 20v-3M18.5 20v-6"/>',
   trade: '<path d="M7 4v16M17 4v16"/><rect x="4.5" y="8" width="5" height="7" rx="1"/><rect x="14.5" y="6.5" width="5" height="9" rx="1"/>',
   gold: '<path d="M3 20h18l-2.6-6H5.6z"/><path d="M7.4 14l2-4.6h5.2l2 4.6"/><path d="M12 3v2.4M17.2 4.6l-1.4 1.7M6.8 4.6l1.4 1.7"/>',
+  radar: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><path d="M12 12l6-6M3.5 12H6"/>',
   // ui
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
@@ -592,6 +593,11 @@ const ART = {
     '<path d="M12 62 28 44 41 53 58 30 70 38 88 16V66H12z" fill="#f5b301" opacity=".16"/><path d="M12 62 28 44 41 53 58 30 70 38 88 16" stroke="#f5b301" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>' +
     [[18, 80, '#12b394'], [29, 76, '#12b394'], [40, 82, '#f5505f'], [51, 72, '#12b394'], [62, 78, '#f5505f'], [73, 70, '#12b394'], [84, 66, '#12b394']].map(([x, y, c]) => '<rect x="' + (x - 3.6) + '" y="' + y + '" width="7.2" height="' + (90 - y) + '" rx="1.6" fill="' + c + '"/>').join('') +
     '<circle cx="88" cy="16" r="4.6" fill="#fff" stroke="#f5b301" stroke-width="2.4"/>',
+  ajaib: () => '<defs>' + lg('bg', '#123049', '#050f19') + '</defs><rect width="100" height="100" fill="url(#bg)"/>' +
+    '<g fill="none" stroke="#7fe7b9" stroke-opacity=".2" stroke-width="1.6"><circle cx="50" cy="54" r="34"/><circle cx="50" cy="54" r="22"/><circle cx="50" cy="54" r="10"/><path d="M50 16v76M12 54h76"/></g>' +
+    '<path d="M50 54 79.5 37a34 34 0 0 1 4.5 17z" fill="#30d18b" opacity=".3"/>' +
+    '<path d="M17 75 33 60 45 66 61 46 79 31" stroke="#30d18b" stroke-width="5.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '<circle cx="79" cy="31" r="11" fill="none" stroke="#ffd166" stroke-opacity=".45" stroke-width="2.2"/><circle cx="79" cy="31" r="6" fill="#ffd166"/>',
   rumah3d: () => '<defs>' + lg('bg', '#86d9ff', '#2f86f6') + lg('gr', '#4cd964', '#1fa34a') + '</defs><rect width="100" height="100" fill="url(#bg)"/>' +
     '<circle cx="80" cy="20" r="8" fill="#fff6c9"/><path d="M0 76c22-6 60-8 100-2v26H0z" fill="url(#gr)"/>' +
     '<path d="M26 80V50l17-15 17 15v30z" fill="#fff"/><path d="M60 50l15-9v30l-15 9z" fill="#d7e0ec"/>' +
@@ -735,7 +741,7 @@ const ART = {
 };
 // colour behind the zoom-open animation (roughly the icon's own background)
 const BASE = { docs: '#2a74ef', spreadsheet: '#1fb04a', msproject: '#0f7a55', notes: '#fdfdfd', saku: '#141415', sketchup: '#e9475a', autocad: '#2a35a8', drone: '#0b4fa8', maps: '#ece6d8', corel: '#4cba57',
-  photoshop: '#132b47', canva: '#b55ae0', calc: '#232325', planner: '#ffffff', btcusdt: '#0b0b0c', xauusd: '#15110a', scalping: '#0f141c', exness: '#141d22', tradingview: '#0f141c', rumah3d: '#4aa6fa', rab: '#f7b638', english: '#ff8a20',
+  photoshop: '#132b47', canva: '#b55ae0', calc: '#232325', planner: '#ffffff', btcusdt: '#0b0b0c', xauusd: '#15110a', scalping: '#0f141c', exness: '#141d22', tradingview: '#0f141c', ajaib: '#08141f', rumah3d: '#4aa6fa', rab: '#f7b638', english: '#ff8a20',
   mandarin: '#2272ec', guitars: '#e5672a', piano: '#202022', prime: '#16171c', struk: '#1aa892', scan: '#1f2937', totext: '#2563eb', translator: '#5468ff', presentation: '#f58a1f', paparan: '#4b3fd6', sketch: '#f2566a', collage: '#8b5cf6', games: '#7c3aed', downloader: '#e11d48', background: '#1e88ee', enhance: '#f97316', pdf: '#e5322d', playlist: '#15a98c', capcut: '#0ea5c0', shortlink: '#4338ca', fingerprint: '#c23c17', cv: '#1f3a5f', settings: '#b4b4ba' };
 const artCache = {};
 function artSrc(id) {
@@ -766,6 +772,7 @@ const APPS = [
   { id: 'scalping', name: 'Scalping', icon: 'scalp', c: 15, d: 'Scalping BTCUSDT & XAUUSDm 1m/5m: batas dari puncak/lembah gelombang, pola candle + price action, jam pasir, sinyal tiap detik' },
   { id: 'exness', name: 'Amatu Trade', icon: 'trade', c: 15, d: 'Terminal trading gaya Exness: harga real-time forex, emas, indeks, minyak, saham & kripto; order market/pending, TP/SL, margin & stop out, chart + gambar + indikator, akun & deposit virtual' },
   { id: 'tradingview', name: 'Amatu Chart', icon: 'chartpro', c: 11, d: 'Chart trading profesional: indikator tanpa batas, editor Pine Script, 80+ alat gambar, alert, replay, penguji strategi, screener, multi-chart, tersambung TradingView, auto-save' },
+  { id: 'ajaib', name: 'Radar Spot', icon: 'radar', c: 12, d: 'Rekomendasi trading spot untuk Ajaib (saham IDX, kripto, saham AS): indikator ala Ajaib, ranking peluang naik >30% s/d >1000%, rencana modal d: 'Rekomendasi trading spot kripto & saham IDX dengan indikator ala Ajaib: ranking peluang naik >30% s/d >1000%, ranking pasar, performa strategi, daftar hindari, hype & berita, kalender event' } lot, performa strategi, daftar hindari, hype d: 'Rekomendasi trading spot kripto & saham IDX dengan indikator ala Ajaib: ranking peluang naik >30% s/d >1000%, ranking pasar, performa strategi, daftar hindari, hype & berita, kalender event' } berita, dividen ≥2×–bulanan, kalender event' },
   { id: 'rumah3d', name: 'Rumah 3D', icon: 'house', c: 12, d: 'Desain rumah 2D/3D' },
   { id: 'rab', name: 'RAB Rumah', icon: 'ruler', c: 13, d: 'Rencana anggaran biaya otomatis' },
   { id: 'english', name: 'English Course', icon: 'book', c: 16, d: 'Belajar bahasa Inggris + modul PDF' },
@@ -799,7 +806,7 @@ const COLORS = [
 ];
 const grad = i => { const c = COLORS[i] || COLORS[14]; return 'linear-gradient(160deg,' + c[0] + ',' + c[1] + ')'; };
 const ICON_CHOICES = ['doc', 'chartpro', 'finger', 'sheet', 'gantt', 'note', 'wallet', 'cube', 'compass', 'pen', 'image', 'palette', 'calc', 'calendar', 'chart', 'house', 'ruler',
-  'receipt', 'star', 'folder', 'globe', 'book', 'lang', 'translate', 'paparan', 'guitar', 'piano', 'prime', 'drone', 'camera', 'music', 'bolt', 'grid', 'map', 'heart', 'cart', 'link', 'scan', 'text', 'brush', 'collage', 'game', 'download', 'cutout', 'enhance', 'pdf', 'capcut', 'gold', 'scalp', 'trade'];
+  'receipt', 'star', 'folder', 'globe', 'book', 'lang', 'translate', 'paparan', 'guitar', 'piano', 'prime', 'drone', 'camera', 'music', 'bolt', 'grid', 'map', 'heart', 'cart', 'link', 'scan', 'text', 'brush', 'collage', 'game', 'download', 'cutout', 'enhance', 'pdf', 'capcut', 'gold', 'scalp', 'trade', 'radar'];
 const WALLS = [['aurora', 'Aurora'], ['senja', 'Senja'], ['laut', 'Laut'], ['hutan', 'Hutan'], ['grafit', 'Grafit'], ['polos', 'Polos']];
 
 // ---------- per-account portal settings (synced like every other key) ----------
@@ -808,7 +815,7 @@ const DEF = () => ({ v: 1, order: APPS.map(a => a.id).concat('settings'), hidden
 // An account that saved its own layout gets apps released later appended after "Pengaturan" (last page).
 // Apps listed here are placed ONCE next to their neighbour in APPS instead (Prime right after Amatu Piano),
 // with a blue dot before the name until opened (max 21 days). Add each new app here: id: 'release date'.
-const NEW_APPS = { prime: '2026-11-15', drone: '2026-11-15', msproject: '2026-11-18', maps: '2026-11-18', exness: '2026-11-18', fingerprint: '2026-11-24', tradingview: '2026-11-24' };
+const NEW_APPS = { prime: '2026-11-15', drone: '2026-11-15', msproject: '2026-11-18', maps: '2026-11-18', exness: '2026-11-18', fingerprint: '2026-11-24', tradingview: '2026-11-24', ajaib: '2026-12-11' };
 function placeNew(p) {
   const ids = APPS.map(a => a.id), now = Date.now(); let ch = false;
   p.placed = Array.isArray(p.placed) ? p.placed : []; p.fresh = p.fresh && typeof p.fresh === 'object' ? p.fresh : {};
@@ -1909,7 +1916,7 @@ addEventListener('visibilitychange', () => {
 // ---------- this page updates itself ----------
 // The portal stays open for days (pinned tab, Home Screen app) and amatu.js never reloads it, while the app list lives
 // in this file: when it comes back to the front (at most every 5 min) look for a newer version and reload if idle.
-const PORTAL_VER = '2026-12-05-notes-idb';
+const PORTAL_VER = '2026-12-11-ajaib';
 let pvAt = Date.now();
 function portalUpdate() {
   if (document.visibilityState !== 'visible' || Date.now() - pvAt < 300000) return;
