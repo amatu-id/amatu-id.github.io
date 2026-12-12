@@ -15,7 +15,7 @@
 
   const SB_URL = 'https://ieyqxmzztoxgpvwexbkj.supabase.co';
   const SB_KEY = 'sb_publishable_o-PQxhkJJ8FG4mHYTUqEBw_uXv9n-eG';
-  const VER = '2026-12-05-notes-idb';
+  const VER = '2026-12-12-fill-holes';
   const PORTAL = '/';
   const DRIVE_FN = SB_URL + '/functions/v1/amatu-drive/';
   const MAX_ROW = 25000000;     // bigger records stay on this device only
@@ -217,7 +217,13 @@
     '@media (prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}}';
   (document.head || document.documentElement).appendChild(vt);
 
-  const DEV = lget('pt.dev') || (() => { const d = Math.random().toString(36).slice(2, 10) + Date.now().toString(36); lset('pt.dev', d); return d; })();
+  // This device's id. Rows it pushed come back to it marked as its own and are not applied again (it has them already).
+  // A wipe gives the device a new id: with the old one, the account's rows this device had written were all skipped as
+  // "mine" when it read the account again after signing back in, so its own documents never came back (Amatu Docs
+  // 2026-12-12: "Dokumen tidak ditemukan atau sudah dihapus" for a document still safe in the account).
+  const newDevId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  let DEV = lget('pt.dev') || (() => { const d = newDevId(); lset('pt.dev', d); return d; })();
+  function renewDev() { DEV = newDevId(); lset('pt.dev', DEV); if (window.AMATU) window.AMATU.DEV = DEV; }
 
   // ---------- session ----------
   const sess = () => jget('pt.sess', null);                         // {u, t, c}
@@ -490,7 +496,7 @@
     let changed = false, got = 0;
     try {
       const lost = new Set(healWant());                 // pictures this device sent itself and lost are taken back too
-      const pics = rows.filter(r => r.k.startsWith('blob|') && !r.d && r.v != null && (r.o !== DEV || lost.has(r.k.slice(5))));
+      const pics = rows.filter(r => r.k.startsWith('blob|') && !r.d && r.v != null && (r.o !== DEV || r.fill || lost.has(r.k.slice(5))));
       if (pics.length) { await bput('b', pics.map(r => [r.k.slice(5), r.v])); got = pics.length; }
       const work = rows.filter(r => !r.k.startsWith('blob|'));
       for (const r of work) if (hold[r.k]) { delete hold[r.k]; dropHold.push(r.k); changed = true; }   // a newer state replaces the waiting one
@@ -506,7 +512,7 @@
       }
       const toHold = [];
       for (const r of work) {
-        if (r.o === DEV || r.d || typeof r.v !== 'string' || r.v.indexOf(BTOK) < 0) { out.push(r); continue; }
+        if ((r.o === DEV && !r.fill) || r.d || typeof r.v !== 'string' || r.v.indexOf(BTOK) < 0) { out.push(r); continue; }
         const hs = [...new Set([...r.v.matchAll(BTOK_RE)].map(m => m[1]))];
         const got = await bget('b', hs);
         if (hs.every(h => got.has(h))) out.push(Object.assign({}, r, { v: r.v.replace(BTOK_RE, (_, h) => got.get(h)) }));
@@ -895,7 +901,7 @@
     const schemas = jget('pt.schemas', {}), byDb = {}, dirtyNow = dirtyAll();
     const lsAll = !!dirtyNow.lsall;
     for (const r of rows) {
-      if (r.o === DEV) continue;                         // written by this device
+      if (r.o === DEV && !r.fill) continue;              // written by this device (unless this device lost it: fill)
       if (r.k.startsWith('ls:')) {
         if (lsAll || dirtyNow[r.k]) continue;
         const k = r.k.slice(3), before = lget(k);
@@ -955,12 +961,99 @@
     return db;
   }
 
+  // ---------- filling holes: account records missing on this device ----------
+  // The cursor (pt.cur) says how far this device has read the account, not what it still holds: a record can be gone
+  // here while the cursor is past it (a wipe with the old device id, a download given up after 5 tries, storage the
+  // browser cleared). This pass reads the account index up to the cursor and takes only what is missing here. It never
+  // overwrites a record this device has, never deletes, and leaves alone what this device changed and has not sent.
+  async function present(keys) {          // which of these row keys this device holds now
+    const have = new Set(), byStore = {}, blobs = [], schemas = jget('pt.schemas', {});
+    for (const k of keys) {
+      if (k.startsWith('ls:')) { if (lget(k.slice(3)) != null) have.add(k); }
+      else if (k.startsWith('idbschema|')) { let n = null; try { n = D(k.slice(10)); } catch { } if (n == null || schemas[n]) have.add(k); }
+      else if (k.startsWith('blob|')) blobs.push(k);
+      else if (k.startsWith('idb|')) { const p = k.split('|'), sk = p[1] + '|' + p[2]; (byStore[sk] = byStore[sk] || []).push(k); }
+      else have.add(k);                                  // a kind this pass does not know: leave it alone
+    }
+    if (blobs.length) { const got = await bhas(blobs.map(k => k.slice(5))); for (const k of blobs) if (got.has(k.slice(5))) have.add(k); }
+    const names = await dbNames();
+    for (const sk in byStore) {
+      let dbn, stn; try { [dbn, stn] = sk.split('|').map(D); } catch { byStore[sk].forEach(k => have.add(k)); continue; }
+      if (!names.includes(dbn)) continue;                // the whole database is gone: all of it is missing
+      const db = await openDb(dbn).catch(() => null);
+      if (!db) { byStore[sk].forEach(k => have.add(k)); continue; }   // cannot look: touch nothing
+      try {
+        if (!db.objectStoreNames.contains(stn)) continue;
+        const ks = await reqP(db.transaction(stn, 'readonly').objectStore(stn).getAllKeys());
+        const local = new Set(ks.map(key => idbK(dbn, stn, key)));
+        for (const k of byStore[sk]) if (local.has(k)) have.add(k);
+      } catch { byStore[sk].forEach(k => have.add(k)); }
+      finally { db.close(); }
+    }
+    return have;
+  }
+  let filling = null;
+  function fill() { return filling || (filling = doFill().finally(() => { filling = null; })); }
+  async function doFill() {
+    const t = tok(); if (!t || !tracking() || fresh()) return { filled: 0 };
+    const to = +(lget('pt.fill') || 0); if (!to) return { filled: 0 };
+    lset('pt.fillAt', String(Date.now()));
+    const g = gen, found = [];
+    let after = 0, guard = 0;
+    while (guard++ < 500) {                              // 1. the account's live rows up to the cursor
+      const r = await rpc('amt_pull3', { p_token: t, p_after: after });
+      if (g !== gen) return { filled: 0 };
+      for (const x of r.rows || []) if (x.s <= to && !x.d && !(x.k.startsWith('ls:') && noSync(x.k.slice(3)))) found.push(x);
+      if (!r.more || !(r.last > after) || r.last >= to) break;
+      after = r.last;
+    }
+    const have = await present(found.map(x => x.k));    // 2. the ones this device does not hold
+    const dirtyNow = dirtyAll(), pend = jget('pt.pend', {}), now = [];
+    let queued = 0;
+    for (const x of found) {
+      if (have.has(x.k) || pend[x.k] || dirtyNow[x.k]) continue;
+      if (x.k.startsWith('ls:') && dirtyNow.lsall) continue;
+      if (x.k.startsWith('idb|')) { const p = x.k.split('|'); if (dirtyNow['idbs|' + p[1] + '|' + p[2]] || dirtyNow['idbdb|' + p[1]]) continue; }
+      if (x.g) { pend[x.k] = { g: x.g, s: x.s, n: x.n || 0, a: x.a || '' }; queued++; }   // kept in Drive: downloaded like any other
+      else if (x.v != null) now.push(Object.assign({}, x, { fill: true }));
+    }
+    if (g !== gen) return { filled: 0 };
+    if (queued) jset('pt.pend', pend);
+    now.sort((a, b) => (a.k.startsWith('blob|') ? 0 : a.k.startsWith('idbschema|') ? 1 : 2) - (b.k.startsWith('blob|') ? 0 : b.k.startsWith('idbschema|') ? 1 : 2));
+    const keys = new Set();
+    const filled = await apply(now, keys);               // 3. put them back (pictures and layouts first)
+    if (g !== gen) return { filled: 0 };
+    if (+(lget('pt.fill') || 0) === to) ldel('pt.fill');
+    if (filled || queued) console.info('[amatu] data yang hilang dari perangkat ini dipulihkan dari akun', { filled, queued });
+    told(keys);
+    if (queued) drain();
+    return { filled, queued };
+  }
+  // Look for holes up to where this device has read the account (and download them). Used by the apps when a record they
+  // know of is not here (Amatu Docs: a document whose body is missing), once on this version, and once a day.
+  async function repair() {
+    if (!tok() || !tracking() || fresh()) return pull();
+    if (pulling) await pulling.catch(() => { });
+    const c = cur(); if (c > +(lget('pt.fill') || 0)) lset('pt.fill', String(c));
+    const r = await fill();
+    await pull().catch(() => { });
+    return r;
+  }
+  async function holesSoon() {      // a database the account has for this device is not here any more
+    if (!tracking() || fresh()) return;
+    const schemas = jget('pt.schemas', {}), names = await dbNames();
+    const gone = Object.keys(schemas).some(n => !/^pt-/.test(n) && !names.includes(n));
+    const daily = Date.now() - +(lget('pt.fillAt') || 0) > 86400000;
+    if (gone || daily || lget('pt.ownv') !== '1') { lset('pt.ownv', '1'); repair().catch(e => console.warn('[amatu] pemulihan', e)); }
+  }
+
   // ---------- account switching ----------
   async function wipe() {
     gen++;
     for (const k of lsKeys()) if (!local(k)) ldel(k);
-    for (const k of ['pt.cur', 'pt.schemas', 'pt.big', 'pt.synced', 'pt.miss', 'pt.pend', 'pt.pendmax', 'pt.fresh', 'pt.want', 'pt.drainer', 'pt.hold', ...dirtyFiles()]) ldel(k);
+    for (const k of ['pt.cur', 'pt.schemas', 'pt.big', 'pt.synced', 'pt.miss', 'pt.pend', 'pt.pendmax', 'pt.fresh', 'pt.want', 'pt.drainer', 'pt.hold', 'pt.fill', 'pt.fillAt', ...dirtyFiles()]) ldel(k);
     dirty = {}; dseq = 0;
+    renewDev();
     if (bdbP) { try { (await bdbP).close(); } catch { } bdbP = null; }
     await new Promise(res => { const r = IDB.drop.call(indexedDB, BDB); r.onsuccess = r.onerror = res; r.onblocked = () => setTimeout(res, 3000); });
     for (const name of await dbNames()) {
@@ -1647,7 +1740,7 @@
   window.AMATU = {
     SB_URL, SB_KEY, DEV, APP, rpc, drive, usage: () => rpc('amt_usage', { p_token: tok() }), sess, setSess: s => jset('pt.sess', s), owner, unlocked, touch, lock, enter, leave, flush, pull, ready, prepare, downloads,
     pending, heal: () => heal(true), synced: () => +(lget('pt.synced') || 0), big: () => jget('pt.big', {}), cur, rtStart, rtStop,
-    on: f => listeners.push(f), jget, jset, lget, lset, ldel,
+    on: f => listeners.push(f), jget, jset, lget, lset, ldel, repair,
     busyInfo: () => ({ busy: busy(), netBusy, work: Date.now() - workAt, rec: recorders.length, wantReload, input: Date.now() - lastInput, write: Date.now() - lastWrite, typedAfterWrite: lastType > lastWrite, dirty: Object.keys(dirty).length })
   };
   // Docs / Sheets / Slides share links (?share=<key>) open for anyone who has the link, without the portal sign-in.
@@ -1713,6 +1806,9 @@
     const all = lget('pt.healv') !== VER;
     setTimeout(() => heal(all).then(() => { if (all) lset('pt.healv', VER); }).catch(e => console.warn('[amatu] perbaikan gambar', e)), isPortal ? 2500 : 1200);
     if (!isPortal) setTimeout(() => healSoon(0), 6000);           // databases the app opened a little later
+    // records missing on this device although the account has them: once now (devices hit by the old device-id bug),
+    // whenever a database disappeared, and once a day
+    setTimeout(() => { if (tok()) holesSoon().catch(() => { }); }, isPortal ? 4000 : 3000);
   }
   if (!isPortal) {
     if (directGuest) directMode();
