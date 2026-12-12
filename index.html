@@ -52,7 +52,7 @@ html[data-mode=dark][data-wall=hutan] #wall{background:radial-gradient(at 15% 15
 html[data-wall=grafit] #wall{background:radial-gradient(at 20% 0%,#cbd5e1 0,transparent 50%),radial-gradient(at 100% 100%,#94a3b8 0,transparent 50%),#e2e8f0}
 html[data-mode=dark][data-wall=grafit] #wall{background:radial-gradient(at 20% 0%,#334155 0,transparent 50%),radial-gradient(at 100% 100%,#1e293b 0,transparent 50%),#0a0d14}
 html[data-wall=polos] #wall{background:var(--bg)}
-.glass{background:var(--glass);border:1px solid var(--gline);backdrop-filter:blur(26px) saturate(170%);-webkit-backdrop-filter:blur(26px) saturate(170%);box-shadow:var(--shadow)}
+.glass{background:var(--glass);border:1px solid var(--gline);backdrop-filter:saturate(170%);-webkit-backdrop-filter:saturate(170%);box-shadow:var(--shadow)}
 button{font:inherit;color:inherit}
 .btn{border:0;border-radius:14px;padding:12px 16px;font-weight:600;cursor:pointer;background:var(--acc);color:var(--accfg);transition:transform .12s,opacity .2s}
 .btn:active{transform:scale(.98);opacity:.85}.btn:disabled{opacity:.6;cursor:default}
@@ -101,7 +101,7 @@ svg{display:block}
 /* ---------- lock screen (PIN) ---------- */
 .lock{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;color:#fff;overflow:auto;
   padding:max(26px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom));animation:fade .35s}
-.lock::before{content:"";position:fixed;inset:0;z-index:-1;background:rgba(8,10,20,.32);backdrop-filter:blur(30px) saturate(160%);-webkit-backdrop-filter:blur(30px) saturate(160%)}
+.lock::before{content:"";position:fixed;inset:0;z-index:-1;background:rgba(8,10,20,.32);backdrop-filter:saturate(160%);-webkit-backdrop-filter:saturate(160%)}
 .lk-top{text-align:center;margin:1vh 0 2vh;text-shadow:0 1px 12px rgba(0,0,0,.18)}
 .lk-date{font-size:19px;font-weight:600;opacity:.95}
 .lk-time{font:700 clamp(64px,12vh,104px)/1 "SF Pro Rounded","SF Pro Display",-apple-system,system-ui,sans-serif;letter-spacing:-.02em;margin-top:2px}
@@ -117,7 +117,7 @@ svg{display:block}
 .lock .err{color:#ffd5d2;text-align:center;font-weight:500}
 .pad{display:grid;grid-template-columns:repeat(3,78px);gap:16px 26px;justify-content:center;margin:12px 0 6px}
 .pad button{width:78px;height:78px;border-radius:50%;border:0;background:rgba(255,255,255,.17);color:#fff;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;
-  backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);transition:background .25s}
+  transition:background .25s}
 .pad button:active{background:rgba(255,255,255,.55);transition:none}
 .pad b{font-size:35px;font-weight:400;font-family:"SF Pro Display",-apple-system,system-ui,sans-serif}
 .pad small{font-size:9.5px;font-weight:700;letter-spacing:.2em;margin-top:2px;padding-left:.2em}
@@ -125,12 +125,13 @@ svg{display:block}
 .pad button.t{background:none;backdrop-filter:none;-webkit-backdrop-filter:none;font-size:16px;font-weight:500}
 .lk-bot{display:flex;gap:18px}
 .lk-l{border:0;background:none;color:#fff;font-size:15px;font-weight:500;cursor:pointer;padding:8px;opacity:.9}
-.lk-load{margin:auto;text-align:center;font-weight:500;color:#fff;max-width:320px;padding:24px 28px;border-radius:24px;background:rgba(14,17,26,.62);-webkit-backdrop-filter:blur(22px) saturate(1.4);backdrop-filter:blur(22px) saturate(1.4)}
+.lk-load{margin:auto;text-align:center;font-weight:500;color:#fff;max-width:320px;padding:24px 28px;border-radius:24px;background:rgba(14,17,26,.62);-webkit-backdrop-filter:saturate(1.4);backdrop-filter:saturate(1.4)}
+.lock.ld{animation:fade .3s backwards .2s}.lock.ld::before{display:none}
 .lk-load small{display:block;margin-top:6px;font-weight:400;font-size:13px;opacity:.72}
 .lk-bar{height:4px;border-radius:2px;background:rgba(255,255,255,.2);margin:14px auto 0;width:200px;overflow:hidden}
 .lk-bar i{display:block;height:100%;width:0;background:#fff;border-radius:2px;transition:width .3s}
 .lk-load button{all:unset;cursor:pointer;margin-top:18px;padding:8px 18px;border-radius:999px;background:rgba(255,255,255,.16);font-size:14px;display:inline-block}
-.dlp{display:flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;font-size:12px;font-weight:500;color:var(--fg);background:var(--dock);border:1px solid var(--gline);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);white-space:nowrap}
+.dlp{display:flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;font-size:12px;font-weight:500;color:var(--fg);background:var(--dock);border:1px solid var(--gline);white-space:nowrap}
 .dlp[hidden]{display:none}
 .dlp i{width:10px;height:10px;border-radius:50%;border:2px solid color-mix(in srgb,currentColor 28%,transparent);border-top-color:currentColor;animation:sp .8s linear infinite}
 
@@ -186,7 +187,7 @@ html[data-nolabel] .page .lb{display:none}
 
 /* widgets */
 .wg{margin:var(--wmt) var(--wmx) var(--wmb);border-radius:calc(var(--ic) * .36);background:var(--wid);border:1px solid var(--gline);position:relative;overflow:hidden;
-  backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);box-shadow:0 8px 26px rgba(0,0,0,.10);container-type:size;min-width:0;min-height:0}
+  backdrop-filter:saturate(180%);-webkit-backdrop-filter:saturate(180%);box-shadow:0 8px 26px rgba(0,0,0,.10);container-type:size;min-width:0;min-height:0}
 .wb{position:absolute;inset:0;padding:9cqh 9cqh;display:flex;flex-direction:column}
 .wg.med .wb{padding:9cqh 5cqw}
 .wg-clock .day{font-size:10cqh;font-weight:700;color:#ff3b30;text-transform:uppercase;letter-spacing:.02em}
@@ -222,21 +223,21 @@ html[data-nolabel] .page .lb{display:none}
 /* search pill / page dots / edit buttons */
 .prow{flex:none;height:46px;display:flex;align-items:center;justify-content:center;gap:10px}
 .pill{display:flex;align-items:center;gap:8px;height:30px;padding:0 13px;border-radius:99px;background:var(--dock);border:1px solid var(--gline);cursor:pointer;
-  backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);font-size:13px;font-weight:600;color:var(--fg)}
+  backdrop-filter:saturate(180%);-webkit-backdrop-filter:saturate(180%);font-size:13px;font-weight:600;color:var(--fg)}
 .pill svg{width:14px;height:14px}
 .pill .pd{width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.3;border:0;padding:0;cursor:pointer;transition:opacity .2s}
 .pill .pd.on{opacity:.95}
 #pdots{display:flex;gap:8px;align-items:center}
 .pill.multi #plt{display:none}
 .eb{display:none;height:32px;border-radius:99px;border:1px solid var(--gline);background:var(--dock);padding:0 15px;font-weight:600;font-size:14.5px;cursor:pointer;align-items:center;gap:6px;
-  backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);box-shadow:0 4px 14px rgba(0,0,0,.1)}
+  box-shadow:0 4px 14px rgba(0,0,0,.1)}
 .eb svg{width:15px;height:15px}
 .eb.done{background:var(--acc);color:#fff;border-color:transparent}
 .editing .pill{display:none}.editing .eb{display:inline-flex}
 
 /* dock */
 .dock{--ic:var(--dic);flex:none;margin:0 auto;display:flex;align-items:center;gap:calc(var(--dic) * .28);padding:calc(var(--dic) * .19);border-radius:calc(var(--dic) * .42);
-  background:var(--dock);border:1px solid var(--gline);backdrop-filter:blur(34px) saturate(180%);-webkit-backdrop-filter:blur(34px) saturate(180%);
+  background:var(--dock);border:1px solid var(--gline);backdrop-filter:saturate(180%);-webkit-backdrop-filter:saturate(180%);
   box-shadow:0 10px 34px rgba(0,0,0,.12);min-height:calc(var(--dic) * 1.38 + 2px);min-width:140px;max-width:calc(100% - 20px);transition:outline-color .2s;outline:2px solid transparent;outline-offset:2px}
 .dk{display:flex;gap:calc(var(--dic) * .28);align-items:center}
 .dock .tile{width:var(--dic)}
@@ -258,7 +259,8 @@ html[data-nolabel] .page .lb{display:none}
 @keyframes downo{to{transform:translateY(30px);opacity:0}}
 
 /* zoom open / close */
-.zoom{position:fixed;inset:0;z-index:95;pointer-events:none}
+.zoom{position:fixed;inset:0;z-index:95;pointer-events:none;overflow:hidden;contain:strict}
+.zoom .zbg{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform,opacity;backface-visibility:hidden}
 .zoom .zi{position:absolute;margin:0}
 html.vt-back::view-transition-old(root){animation:none;transform-origin:0 0;z-index:2;mix-blend-mode:normal}
 html.vt-back::view-transition-new(root){animation:none;mix-blend-mode:normal}
@@ -368,8 +370,10 @@ html[data-mode=dark] .opt.on{background:#636366}
   .sheet{border-radius:14px 14px 0 0;max-height:94dvh;padding-bottom:calc(22px + env(safe-area-inset-bottom));animation:sheetup .42s cubic-bezier(.2,.9,.3,1)}
   .ov.out .sheet{animation:sheetdown .25s forwards}
   .grab{display:block;width:36px;height:5px;border-radius:3px;background:var(--soft);opacity:.5;margin:6px auto -4px;position:sticky;top:6px;z-index:4}
-  .home{transition:transform .42s cubic-bezier(.2,.9,.3,1),border-radius .42s,filter .42s}
-  body.sheeted .home{transform:scale(.93) translateY(10px);border-radius:16px;overflow:hidden;filter:brightness(.82)}
+  .home{transition:transform .42s cubic-bezier(.2,.9,.3,1)}
+  .home::after{content:"";position:absolute;inset:0;z-index:40;background:#000;opacity:0;pointer-events:none;transition:opacity .42s cubic-bezier(.2,.9,.3,1)}
+  body.sheeted .home{transform:scale(.93) translateY(10px);border-radius:16px;overflow:hidden}
+  body.sheeted .home::after{opacity:.18}
   .pad{grid-template-columns:repeat(3,76px);gap:14px 24px}.pad button{width:76px;height:76px}
   .walls{gap:7px;padding:4px 12px 12px}
   .opts.wide{display:grid;grid-auto-flow:column;grid-auto-columns:auto;width:100%}.opts.wide .opt{padding:6px 4px;font-size:12.5px}
@@ -1054,7 +1058,7 @@ function forgotPin() {
 // ---------- open account after PIN ----------
 function loading(text) {
   stopHome(); keyHandler = null;
-  app.innerHTML = '<div class="lock"><div class="lk-load"><div class="spin"></div><div id="lt">' + esc(text) + '</div></div></div>';
+  app.innerHTML = '<div class="lock ld"><div class="lk-load"><div class="spin"></div><div id="lt">' + esc(text) + '</div></div></div>';
 }
 async function openAccount(u) {
   keyHandler = null; A.lset('pt.haspin', u);
@@ -1365,8 +1369,10 @@ function takeOpen() {
 
 // ---------- iOS app open / close zoom ----------
 function zoomLayer(it, r) {
-  const lay = document.createElement('div'); lay.className = 'zoom'; lay.style.background = baseOf(it);
-  lay.innerHTML = icon(it, '--ic:' + r.width + 'px;left:' + r.left + 'px;top:' + r.top + 'px', ' zi');
+  const W = innerWidth, H = innerHeight, lay = document.createElement('div'); lay.className = 'zoom';
+  lay.innerHTML = '<div class="zbg" style="width:' + W + 'px;height:' + H + 'px"></div>' +
+    icon(it, '--ic:' + r.width + 'px;left:' + r.left + 'px;top:' + r.top + 'px', ' zi');
+  lay.firstElementChild.style.background = baseOf(it);
   document.body.appendChild(lay);
   return lay;
 }
@@ -1375,10 +1381,17 @@ function iconRect(ic) {
   const s = 60, x = innerWidth / 2 - s / 2, y = innerHeight / 2 - s / 2;
   return { left: x, top: y, width: s, height: s, right: x + s, bottom: y + s };
 }
+// The colour layer is a full-screen rect moved and sized only with transform, so its growth runs on the compositor
+// and stays smooth even while the page is busy (the old clip-path was redrawn by the main thread every frame).
+// Its corner radius is set per keyframe so on screen it starts as the icon's corner and ends square, as before.
 function zoomFrames(r) {
-  const W = innerWidth, H = innerHeight;
+  const W = innerWidth, H = innerHeight, bg = [], N = 10;
+  for (let i = 0; i <= N; i++) {
+    const p = i / N, sx = r.width / W + (1 - r.width / W) * p, sy = r.height / H + (1 - r.height / H) * p, rad = r.width * .23 * (1 - p);
+    bg.push({ offset: p, transform: 'translate(' + r.left * (1 - p) + 'px,' + r.top * (1 - p) + 'px) scale(' + sx + ',' + sy + ')', borderRadius: rad / sx + 'px/' + rad / sy + 'px' });
+  }
   return {
-    clip: ['inset(' + r.top + 'px ' + (W - r.right) + 'px ' + (H - r.bottom) + 'px ' + r.left + 'px round ' + (r.width * .23) + 'px)', 'inset(0px 0px 0px 0px round 0px)'],
+    bg,
     icon: ['translate(0px,0px) scale(1)', 'translate(' + (W / 2 - r.left - r.width / 2) + 'px,' + (H / 2 - r.top - r.height / 2) + 'px) scale(2.6)']
   };
 }
@@ -1386,9 +1399,9 @@ function zoomOpen(it, from) {
   const ic = from && from.isConnected ? from : findIc(it.id), r = iconRect(ic), f = zoomFrames(r), home = $('.home'), dur = RM ? 1 : 440;
   const lay = zoomLayer(it, r), o = { duration: dur, easing: EASE, fill: 'forwards' };
   if (ic) ic.style.visibility = 'hidden';
-  lay.firstElementChild.animate([{ transform: f.icon[0], opacity: 1 }, { transform: f.icon[1], opacity: 0 }], o);
-  home && home.animate([{ transform: 'none', opacity: 1 }, { transform: 'scale(1.16)', opacity: 0 }], o);
-  return lay.animate([{ clipPath: f.clip[0] }, { clipPath: f.clip[1] }], o).finished.catch(() => { });
+  lay.lastElementChild.animate([{ transform: f.icon[0], opacity: 1 }, { transform: f.icon[1], opacity: 0 }], o);
+  home && home.animate([{ transform: 'none' }, { transform: 'scale(1.16)' }], o);
+  return lay.firstElementChild.animate(f.bg, o).finished.catch(() => { });
 }
 function iconFor(id) {
   let ic = findIc(id);
@@ -1404,9 +1417,9 @@ function zoomClose(id) {
   const ic = iconFor(id), r = iconRect(ic), f = zoomFrames(r), home = $('.home'), o = { duration: 440, easing: EASE, fill: 'forwards' };
   const lay = zoomLayer(it, r);
   if (ic) ic.style.visibility = 'hidden';
-  lay.firstElementChild.animate([{ transform: f.icon[1], opacity: 0 }, { transform: f.icon[0], opacity: 1 }], o);
-  const h = home && home.animate([{ transform: 'scale(1.1)', opacity: .5 }, { transform: 'none', opacity: 1 }], o);
-  lay.animate([{ clipPath: f.clip[1], opacity: 0 }, { opacity: .9, offset: .4 }, { clipPath: f.clip[0], opacity: 1 }], o).finished.catch(() => { }).finally(() => {
+  lay.lastElementChild.animate([{ transform: f.icon[1], opacity: 0 }, { transform: f.icon[0], opacity: 1 }], o);
+  const h = home && home.animate([{ transform: 'scale(1.1)' }, { transform: 'none' }], o);
+  lay.firstElementChild.animate(f.bg.map(k => ({ ...k, offset: 1 - k.offset, opacity: k.offset > .6 ? .9 * (1 - k.offset) / .4 : .9 + .1 * (.6 - k.offset) / .6 })).reverse(), o).finished.catch(() => { }).finally(() => {
     lay.remove(); if (ic) ic.style.visibility = ''; h && h.cancel();
   });
 }
@@ -1416,7 +1429,7 @@ function appShrink(id, vt) {
   const tx = r.left + r.width / 2 - k * W / 2, ty = r.top + r.height / 2 - k * H / 2, ix = (W - side) / 2, iy = (H - side) / 2;
   const R = document.documentElement, home = $('.home'), o = { duration: 480, easing: EASE, fill: 'forwards' };
   R.classList.add('vt-back');
-  const h = home && home.animate([{ transform: 'scale(1.1)', opacity: .4 }, { transform: 'none', opacity: 1 }], o);
+  const h = home && home.animate([{ transform: 'scale(1.1)' }, { transform: 'none' }], o);
   vt.ready.then(() => R.animate([
     { transform: 'none', clipPath: 'inset(0px 0px round 0px)', opacity: 1 },
     { opacity: 1, offset: .55 },
@@ -1916,7 +1929,7 @@ addEventListener('visibilitychange', () => {
 // ---------- this page updates itself ----------
 // The portal stays open for days (pinned tab, Home Screen app) and amatu.js never reloads it, while the app list lives
 // in this file: when it comes back to the front (at most every 5 min) look for a newer version and reload if idle.
-const PORTAL_VER = '2026-12-11-ajaib';
+const PORTAL_VER = '2026-12-12-smooth';
 let pvAt = Date.now();
 function portalUpdate() {
   if (document.visibilityState !== 'visible' || Date.now() - pvAt < 300000) return;
