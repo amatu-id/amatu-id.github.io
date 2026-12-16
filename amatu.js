@@ -98,10 +98,10 @@
     // 3. Phones. A phone stops all JavaScript once the screen is off, unless the page is playing audio. So apps play an
     //    inaudible loop (started by the first tap, browsers require one). Portal setting "Tetap berjalan saat layar mati".
     //    Not in Playlist (it plays real music), the Guitar tuner (uses the microphone), Amatu Cut (both) nor
-    //    Translator (microphone + spoken translations).
+    //    Translator (microphone + spoken translations) nor Resume (microphone).
     const ua = navigator.userAgent;
     const phone = /iPhone|iPad|iPod|Android/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    if (!phone || APP === 'playlist' || APP === 'guitars' || APP === 'capcut' || APP === 'translator') return;
+    if (!phone || APP === 'playlist' || APP === 'guitars' || APP === 'capcut' || APP === 'translator' || APP === 'resume') return;
     const jg = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
     const a = new Audio();
     let wav = '', stopped = false, quietUntil = 0;
@@ -1192,7 +1192,7 @@
   // Collage, PDF, Amatu Cut, Scan, ToText and Fingerprint left QUIET 2026-12-03: they read their data once and never
   // showed another device's work (and Collage wrote its old copy back over it). busy() now also waits for running work.
   // docs: merges a change from another device into the open document itself (no reload — that threw you back to page 1)
-  const QUIET = /^(saku|notes|planner|calc|english|mandarin|playlist|games|btcusdt|xauusd|scalping|exness|tradingview|ajaib|translator|paparan|prime|drone|msproject|maps|downloader|background|enhance|shortlink|docs)$/;
+  const QUIET = /^(saku|notes|planner|calc|english|mandarin|playlist|games|btcusdt|xauusd|scalping|exness|tradingview|ajaib|translator|paparan|prime|drone|msproject|maps|downloader|background|enhance|shortlink|docs|resume)$/;
   const ASK = /^(guitars|piano)$/;
   function announce(keys) {
     for (const k of keys) if (k.startsWith('ls:')) {
