@@ -185,6 +185,38 @@ html[data-nolabel] .page .lb{display:none}
 .dragghost .icw{animation:none!important;filter:drop-shadow(0 16px 26px rgba(0,0,0,.32))}
 .dragghost .lb{display:none}
 
+/* folders (iOS): small glass plate with the first 9 icons, opens as a 3 x 3 panel */
+.fic{--fi:calc(var(--ic) * .232);background:rgba(120,120,140,.26)}
+html[data-mode=dark] .fic{background:rgba(150,150,165,.3)}
+.fic .fg{display:grid;grid-template-columns:repeat(3,var(--fi));grid-auto-rows:var(--fi);gap:calc(var(--ic) * .048);align-content:start;width:calc(var(--ic) * .8);height:calc(var(--ic) * .8)}
+.fic .fg .ic{--ic:var(--fi)}
+.icw::before{content:"";position:absolute;inset:calc(var(--ic) * -.11);border-radius:calc(var(--ic) * .3);background:rgba(150,150,165,.42);opacity:0;transform:scale(.82);transition:opacity .18s,transform .22s cubic-bezier(.2,.9,.3,1.2);pointer-events:none}
+.icw .ic{transition:filter .15s,transform .22s cubic-bezier(.2,.9,.3,1.2)}
+.tile.mrg .icw::before{opacity:1;transform:none}
+.tile.mrg .icw .ic{transform:scale(.8)}
+.tile.mrg .x{opacity:0}
+.dragghost .ic{transition:transform .2s}
+.dragghost.small .ic{transform:scale(.7)}
+.fold{position:fixed;inset:0;z-index:45;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(8px,2.4vh,22px);padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom));
+  background:rgba(0,0,0,.2);backdrop-filter:blur(26px) saturate(150%);-webkit-backdrop-filter:blur(26px) saturate(150%);animation:fade .24s;user-select:none;-webkit-user-select:none}
+.fold.out{animation:fadeo .22s forwards;pointer-events:none}
+.ft{flex:none;display:flex;align-items:center;width:min(92vw,560px);border-radius:14px;border:0;transition:background .2s}
+.ft input{flex:1;min-width:0;border:0;outline:none;background:none;color:#fff;text-align:center;font:600 clamp(24px,4.4vh,36px)/1.25 "SF Pro Display",-apple-system,system-ui,sans-serif;letter-spacing:-.01em;padding:5px 12px;text-shadow:0 1px 10px rgba(0,0,0,.25);text-overflow:ellipsis;pointer-events:none}
+.ft button{display:none;width:26px;height:26px;margin-right:10px;border:0;border-radius:50%;background:rgba(255,255,255,.35);color:#fff;align-items:center;justify-content:center;cursor:pointer;flex:none}
+.ft button svg{width:13px;height:13px}
+.editing .ft{background:rgba(255,255,255,.2)}.editing .ft input{pointer-events:auto;cursor:text;user-select:text;-webkit-user-select:text}.editing .ft button{display:flex}
+.fpan{flex:none;width:min(calc(var(--ic) * 5.5),calc(100vw - 32px));border-radius:calc(var(--ic) * .5);background:rgba(255,255,255,.34);border:1px solid rgba(255,255,255,.28);box-shadow:0 24px 70px rgba(0,0,0,.25);overflow:hidden}
+html[data-mode=dark] .fpan{background:rgba(70,70,80,.5);border-color:rgba(255,255,255,.12)}
+.fpgs{display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior:contain;touch-action:pan-x}
+.fpgs::-webkit-scrollbar{display:none}
+.fpage{flex:0 0 100%;min-width:0;scroll-snap-align:start;scroll-snap-stop:always;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,auto);align-content:start;
+  gap:calc(var(--ic) * .26) 4px;padding:calc(var(--ic) * .34) calc(var(--ic) * .18);height:calc((var(--ic) + var(--flh)) * 3 + var(--ic) * 1.22)}
+.fpage .tile{width:100%;align-self:start}
+html[data-nolabel] .fpage .lb{display:none}
+.fdots{display:flex;gap:8px;justify-content:center;height:22px;align-items:flex-start;color:var(--fg)}
+.fdots i{width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.3;transition:opacity .2s}.fdots i.on{opacity:.95}
+.fdots[hidden]{display:none}
+
 /* widgets */
 .wg{margin:var(--wmt) var(--wmx) var(--wmb);border-radius:calc(var(--ic) * .36);background:var(--wid);border:1px solid var(--gline);position:relative;overflow:hidden;
   backdrop-filter:saturate(180%);-webkit-backdrop-filter:saturate(180%);box-shadow:0 8px 26px rgba(0,0,0,.10);container-type:size;min-width:0;min-height:0}
@@ -357,7 +389,7 @@ html[data-mode=dark] .opt.on{background:#636366}
 .switch input:checked+i{background:var(--ok)}.switch input:checked+i::after{transform:translateX(20px)}
 .btns{display:flex;gap:8px;flex-wrap:wrap}
 .btns .btn{flex:1}
-.toast{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:80;background:rgba(28,28,30,.88);color:#fff;
+.toast{position:fixed;pointer-events:none;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:80;background:rgba(28,28,30,.88);color:#fff;
   padding:10px 16px;border-radius:14px;font-size:14px;animation:up .25s;max-width:calc(100% - 32px);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
 
 @media (max-width:640px){
@@ -398,7 +430,7 @@ html[data-mode=dark] .opt.on{background:#636366}
   .brand,.seg,.help{grid-column:1}.help{align-self:end;flex-wrap:wrap}
   #f{grid-column:2;grid-row:1/4}.card .inp{padding:8px 12px;font-size:16px}
 }
-@media (prefers-reduced-motion:reduce){.editing .tile .icw{animation:none}.intro .page:first-child>*,.intro .dock{animation:none}}
+@media (prefers-reduced-motion:reduce){.fold,.fold.out{animation:none}.editing .tile .icw{animation:none}.intro .page:first-child>*,.intro .dock{animation:none}}
 </style>
 </head>
 <body>
@@ -818,7 +850,7 @@ const ICON_CHOICES = ['doc', 'chartpro', 'finger', 'sheet', 'gantt', 'note', 'wa
 const WALLS = [['aurora', 'Aurora'], ['senja', 'Senja'], ['laut', 'Laut'], ['hutan', 'Hutan'], ['grafit', 'Grafit'], ['polos', 'Polos']];
 
 // ---------- per-account portal settings (synced like every other key) ----------
-const DEF = () => ({ v: 1, order: APPS.map(a => a.id).concat('settings'), hidden: [], custom: {}, dock: ['notes', 'planner', 'saku', 'calc'], links: [],
+const DEF = () => ({ v: 1, order: APPS.map(a => a.id).concat('settings'), hidden: [], custom: {}, folders: {}, dock: ['notes', 'planner', 'saku', 'calc'], links: [],
   mode: 'auto', wall: 'aurora', size: 'm', labels: true, idle: 15, bg: '1', recent: [] });
 // An account that saved its own layout gets apps released later appended after "Pengaturan" (last page).
 // Apps listed here are placed ONCE next to their neighbour in APPS instead (Prime right after Amatu Piano),
@@ -842,6 +874,8 @@ function placeNew(p) {
 let P = load();
 function load() {
   const d = DEF(), saved = A.jget('amatu.portal', null), p = Object.assign(d, saved || {});
+  if (!p.folders || typeof p.folders !== 'object' || Array.isArray(p.folders)) p.folders = {};
+  for (const f in p.folders) if (!p.folders[f] || !Array.isArray(p.folders[f].ids)) delete p.folders[f];
   if (saved && Array.isArray(saved.order) && placeNew(p)) { p.updated = Date.now(); try { localStorage.setItem('amatu.portal', JSON.stringify(p)); } catch { } }
   return p;
 }
@@ -864,17 +898,61 @@ function items() {
     const c = P.custom[id]; if (c.name) m[id].name = c.name;
     if (c.icon) { m[id].icon = c.icon; m[id].art = false; } if (c.c != null) { m[id].c = c.c; m[id].art = false; }
   }
+  const taken = new Set();   // an app sits in one folder only; hidden ones keep their place but are not shown
+  for (const f in P.folders) {
+    const all = P.folders[f].ids.filter(id => m[id] && !m[id].folder && !taken.has(id) && taken.add(id)), ids = all.filter(shown);
+    m[f] = { id: f, name: P.folders[f].name || 'Folder', d: ids.length + ' aplikasi', folder: true, all, ids, kids: ids.slice(0, 9).map(id => m[id]) };
+  }
   return m;
 }
+const shown = id => id === 'settings' || !P.hidden.includes(id);
 function order() {
   const m = items(), seen = new Set(), out = [];
   for (const id of P.order || []) if (m[id] && !seen.has(id)) { seen.add(id); out.push(id); }
   for (const id in m) if (!seen.has(id)) out.push(id);
   return out;
 }
-const visible = () => order().filter(id => id === 'settings' || !P.hidden.includes(id));
+const visible = () => { const m = items(); return order().filter(id => !m[id].folder && shown(id)); };   // every app, also inside folders
+// ---------- folders: P.folders = { 'f-…': { name, ids } }; the folder id stands in P.order, its apps right behind it ----------
+const folderOf = id => Object.keys(P.folders).find(f => P.folders[f].ids.includes(id)) || null;
+// what the home screen itself shows: folders and the apps outside them
+function homeIds() {
+  const m = items(), inside = new Set(); for (const f in P.folders) m[f].all.forEach(id => inside.add(id));
+  return order().filter(id => m[id].folder ? m[id].ids.length : !inside.has(id) && shown(id));
+}
+function setOrder(top) {
+  const out = []; for (const id of top) out.push(id, ...(P.folders[id] ? P.folders[id].ids : []));
+  P.order = [...new Set(out.concat(order()))];
+}
+function dropOut(id) {   // out of its folder; a folder without apps disappears
+  for (const f in P.folders) {
+    P.folders[f].ids = P.folders[f].ids.filter(x => x !== id);
+    if (!P.folders[f].ids.length) { delete P.folders[f]; P.order = P.order.filter(x => x !== f); P.dock = P.dock.filter(x => x !== f); }
+  }
+}
+function takeOut(id) {
+  const f = folderOf(id); if (!f) return;
+  const top = homeIds(), i = top.indexOf(f); dropOut(id);
+  top.splice(i < 0 ? top.length : i + 1, 0, id); setOrder(top.filter(x => x !== f || P.folders[f]));
+}
+function ungroup(f) {
+  if (!P.folders[f]) return;
+  const ids = P.folders[f].ids, top = homeIds().flatMap(x => x === f ? ids : [x]);
+  delete P.folders[f]; P.dock = P.dock.filter(x => x !== f); setOrder(top); save(); closeFolder(); renderTiles();
+}
+// name suggested for a new folder, from what is inside (like iOS)
+const KINDS = [['Trading', 'btcusdt xauusd scalping exness tradingview ajaib'], ['Kantor', 'docs spreadsheet presentation msproject paparan resume notes planner pdf cv'],
+  ['Teknik', 'sketchup autocad drone maps rumah3d rab calc'], ['Desain', 'corel photoshop canva sketch collage background enhance'],
+  ['Belajar', 'english mandarin translator prime'], ['Musik', 'guitars piano playlist'], ['Hiburan', 'games capcut downloader'],
+  ['Keuangan', 'saku struk'], ['Utilitas', 'scan totext shortlink fingerprint settings']];
+function folderName(ids) {
+  for (const id of ids) { const k = KINDS.find(x => x[1].split(' ').includes(id)); if (k) return k[0]; }
+  return 'Folder';
+}
+
 // the icon itself: artwork for built-in apps, a coloured glyph for shortcuts and customised icons
 function icon(it, st = '', cls = '') {
+  if (it.folder) return '<div class="ic fic' + cls + '" style="' + st + '"><div class="fg">' + it.kids.map(k => icon(k)).join('') + '</div></div>';
   return '<div class="ic' + cls + '" style="' + (it.art ? '' : 'background:' + grad(it.c) + ';') + st + '">' +
     (it.art ? '<img src="' + artSrc(it.id) + '" alt="" draggable="false">' : svg(it.icon)) + '</div>';
 }
@@ -1112,7 +1190,7 @@ async function openNext(n) {
 
 // ---------- home (springboard) ----------
 let editing = false, homeTimers = [], use = null, opening = false;
-function stopHome() { homeTimers.forEach(clearInterval); homeTimers = []; document.body.classList.remove('editing', 'sheeted'); editing = false; closeQA(true); closeSpot(true); }
+function stopHome() { homeTimers.forEach(clearInterval); homeTimers = []; document.body.classList.remove('editing', 'sheeted'); editing = false; closeFolder(true); closeQA(true); closeSpot(true); }
 function home(intro) {
   stopHome(); keyHandler = homeKeys;
   const s = A.sess();
@@ -1161,10 +1239,12 @@ function homeKeys(e) {
   if ($('#qa')) { if (e.key === 'Escape') closeQA(); return; }
   if ($('#spot')) return;
   if ($('#ov')) { if (e.key === 'Escape') closeSheet(); return; }
+  if (e.key === 'Escape' && $('#fold')) return closeFolder();
   if (e.key === 'Escape' && editing) return setEdit(false);
   if (e.target.closest && e.target.closest('input,textarea,select')) return;
   if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || e.key === '/') { e.preventDefault(); return openSpot(); }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const fg = $('#fpgs'); if (fg && /^Arrow(Left|Right)$/.test(e.key)) return foldPage(e.key === 'ArrowRight' ? 1 : -1);
   if (e.key === 'ArrowRight') return goPage(curPage() + 1);
   if (e.key === 'ArrowLeft') return goPage(curPage() - 1);
   if (e.key.length === 1 && /\S/.test(e.key) && !editing) { e.preventDefault(); openSpot(e.key); }
@@ -1257,10 +1337,11 @@ function layout() {
   if (P.labels) {   // the longest usual name must fit its cell on small screens
     const m = items(), cx = (layout.cx = layout.cx || document.createElement('canvas').getContext('2d'));
     cx.font = '500 ' + lf + 'px -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif';
-    const long = Math.max(0, ...visible().map(id => m[id].name).filter(n => n.length <= 16).map(n => cx.measureText(n).width));
+    const long = Math.max(0, ...homeIds().concat(visible()).map(id => m[id].name).filter(n => n.length <= 16).map(n => cx.measureText(n).width));
     if (long > cellW - 3) set('--lf', Math.max(9, lf * (cellW - 3) / long).toFixed(1) + 'px');
   }
   set('--wmx', Math.max(0, (cellW - ic) / 2).toFixed(1) + 'px'); set('--wmt', my.toFixed(1) + 'px'); set('--wmb', (my + lh).toFixed(1) + 'px');
+  set('--flh', lh + 'px');
   const per = cols * rows;
   L = { phone, cols, rows, ws, per, first: per - ws.reduce((s, w) => s + w.w * w.h, 0) };
 }
@@ -1272,7 +1353,7 @@ addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => {
 }, 120); });
 
 const tileHtml = (it, where) => '<div class="tile" data-id="' + esc(it.id) + '" title="' + esc(it.name + (it.d ? ' — ' + it.d : '')) + '"><div class="icw">' +
-  (it.id === 'settings' && where !== 'dock' ? '' : '<button class="x" data-x aria-label="' + (where === 'dock' ? 'Lepas dari Dock' : 'Sembunyikan') + '">' + svg('minus', 3.2) + '</button>') +
+  (it.id === 'settings' && where !== 'dock' ? '' : '<button class="x" data-x aria-label="' + (where === 'dock' ? 'Lepas dari Dock' : it.folder ? 'Bubarkan folder' : 'Sembunyikan') + '">' + svg('minus', 3.2) + '</button>') +
   (it.id === 'settings' ? '<span class="badge" hidden></span>' : '') + icon(it) + '</div><div class="lb">' + (P.fresh && P.fresh[it.id] ? '<i class="nw" title="Baru"></i>' : '') + esc(it.name) + '</div></div>';
 function widgetHtml(w) {
   const pos = ' style="grid-column:' + w.c + '/span ' + w.w + ';grid-row:' + w.r + '/span ' + w.h + '"', med = w.w >= 4 ? ' med' : '', s = A.sess();
@@ -1305,36 +1386,39 @@ function markDots() { const c = curPage(); $$('#pdots .pd').forEach((d, i) => d.
 function setHtml(el, h) { if (el._h !== h || el.childElementCount !== el._n) { el.innerHTML = h; el._h = h; el._n = el.childElementCount; } }
 function renderTiles() {
   const g = $('#grid'); if (!g) return;
-  const m = items(), cur = curPage(), ids = visible();
+  const m = items(), cur = curPage(), ids = homeIds();
   const pages = [ids.slice(0, L.first)];
   for (let i = L.first; i < ids.length; i += L.per) pages.push(ids.slice(i, i + L.per));
   setHtml(g, pages.map((p, pi) => '<section class="page">' + (pi ? '' : L.ws.map(widgetHtml).join('')) + p.map(id => tileHtml(m[id], 'grid')).join('') + '</section>').join(''));
   if ($('.home.intro')) $$('.page:first-child > *', g).forEach((el, i) => el.style.setProperty('--d', Math.min(i * 18, 360) + 'ms'));
   g.scrollLeft = Math.min(cur, pages.length - 1) * g.clientWidth;
-  const dock = (P.dock || []).filter(id => m[id] && (id === 'settings' || !P.hidden.includes(id)));
+  const dock = (P.dock || []).filter(id => m[id] && (m[id].folder ? m[id].ids.length : shown(id)));
   setHtml($('#dock'), dock.length ? dock.map(id => tileHtml(m[id], 'dock')).join('') : '<span class="empty">Seret ikon ke sini</span>');
   const rec = L.phone ? [] : (P.recent || []).map(r => r.id).filter((id, i, a) => m[id] && a.indexOf(id) === i && id !== 'settings' && !dock.includes(id) && !P.hidden.includes(id)).slice(0, 3);
   setHtml($('#recents'), rec.map(id => tileHtml(m[id], 'recents')).join(''));
   $('.dsep').hidden = !rec.length;
   setHtml($('#pdots'), pages.length > 1 ? pages.map((_, i) => '<button class="pd" data-pg="' + i + '" aria-label="Halaman ' + (i + 1) + '"></button>').join('') : '');
   $('#pill').classList.toggle('multi', pages.length > 1);
-  markDots(); tick(); syncDot();
+  paintFolder(); markDots(); tick(); syncDot();
 }
-function setEdit(on) {
+function setEdit(on, quiet) {
   if (editing === on) return;
   editing = on; document.body.classList.toggle('editing', on);
-  if (on) toast('Seret untuk menggeser. Ketuk ikon untuk mengubah.');
+  const n = $('#fname'); if (n) n.readOnly = !on;
+  if (on && !quiet) toast('Seret untuk menggeser. Tumpuk dua ikon untuk membuat folder.');
 }
-function findIc(id) {
+function findIc(id, up) {
   const q = '.tile[data-id="' + CSS.escape(id) + '"] .ic';
-  for (const el of $$('#dock ' + q + ', #grid ' + q + ', #recents ' + q)) {
+  for (const el of $$('#fold ' + q).concat($$('#dock ' + q + ', #grid ' + q + ', #recents ' + q))) {
     const r = el.getBoundingClientRect();
     if (r.width && r.left >= -2 && r.right <= innerWidth + 2) return el;
   }
+  const f = !up && folderOf(id); if (f) return findIc(f, true);   // inside a closed folder: the folder's icon
   return null;
 }
 function openItem(id, from) {
   const it = items()[id]; if (!it || opening) return;
+  if (it.folder) return openFolder(id);
   if (id === 'settings') return settings();
   P.recent = [{ id, at: Date.now() }].concat((P.recent || []).filter(r => r.id !== id)).slice(0, 8);
   if (P.fresh && P.fresh[id]) delete P.fresh[id];
@@ -1410,7 +1494,7 @@ function zoomOpen(it, from) {
 function iconFor(id) {
   let ic = findIc(id);
   if (!ic) {   // the icon sits on another page: show that page first
-    const t = $('#grid .tile[data-id="' + CSS.escape(id) + '"]');
+    const t = $('#grid .tile[data-id="' + CSS.escape(folderOf(id) || id) + '"]');
     if (t) { goPage($$('#grid .page').indexOf(t.parentElement), false); ic = findIc(id); }
   }
   return ic;
@@ -1456,7 +1540,7 @@ addEventListener('pagereveal', e => {
 addEventListener('pageshow', e => {
   if (!e.persisted) return;
   opening = false;
-  $$('.zoom').forEach(z => z.remove()); closeSpot(true); closeQA(true);
+  $$('.zoom').forEach(z => z.remove()); closeSpot(true); closeQA(true); closeFolder(true);
   const h = $('.home'); if (h) h.getAnimations().forEach(a => a.cancel());
   $$('.ic').forEach(i => i.style.visibility = '');
   if (!$('#grid')) return;
@@ -1467,7 +1551,7 @@ addEventListener('pageshow', e => {
 
 // ---------- tap / long press (quick actions) / drag ----------
 let press = null, drag = null, swipe = null, lastPtr = 'mouse';
-const tileSel = '#grid .tile, #dock .tile, #recents .tile';
+const tileSel = '#grid .tile, #dock .tile, #recents .tile, #fold .tile';
 document.addEventListener('pointerdown', e => {
   lastPtr = e.pointerType;
   if (!$('#grid') || $('#ov') || $('#qa') || $('#spot') || e.button > 0) return;
@@ -1478,7 +1562,7 @@ document.addEventListener('pointerdown', e => {
     return;
   }
   if (e.target.closest('[data-x]')) return;
-  press = { tile, id: tile.dataset.id, x: e.clientX, y: e.clientY, pid: e.pointerId, long: false, from: tile.closest('#grid, #dock, #recents').id,
+  press = { tile, id: tile.dataset.id, x: e.clientX, y: e.clientY, pid: e.pointerId, long: false, from: tile.closest('#grid, #dock, #recents, #fold').id,
     timer: setTimeout(() => {
       if (!press) return; press.long = true;
       if (!editing) { navigator.vibrate && navigator.vibrate(12); quick(press.id, press.tile); }
@@ -1509,6 +1593,7 @@ document.addEventListener('pointerup', e => {
   clearTimeout(press.timer);
   const p = press; press = null;
   if (p.long) return;
+  if (editing && P.folders[p.id]) return openFolder(p.id);
   if (editing) { if (p.from !== 'recents') editor(p.id); return; }
   openItem(p.id, p.tile.querySelector('.ic'));
 });
@@ -1527,6 +1612,7 @@ document.addEventListener('click', e => {
   const x = e.target.closest('[data-x]'); if (!x) return;
   const tile = x.closest('.tile'), id = tile.dataset.id;
   if (tile.closest('#dock')) { P.dock = P.dock.filter(d => d !== id); save(); renderTiles(); return; }
+  if (P.folders[id]) return menu([['un', 'Bubarkan Folder', 'trash', 1]], x.getBoundingClientRect()).addEventListener('click', ev => { closeQA(true); if (ev.target.closest('[data-q]')) ungroup(id); });
   hideItem(id);
 });
 function hideItem(id) {
@@ -1539,7 +1625,7 @@ function toggleDock(id) {
   else P.dock = [...P.dock, id];
   save(); renderTiles();
 }
-function removeLink(id) { P.links = P.links.filter(l => l.id !== id); P.dock = P.dock.filter(x => x !== id); P.order = P.order.filter(x => x !== id); save(); renderTiles(); }
+function removeLink(id) { P.links = P.links.filter(l => l.id !== id); dropOut(id); P.dock = P.dock.filter(x => x !== id); P.order = P.order.filter(x => x !== id); save(); renderTiles(); }
 
 // iOS-style context menu: the pressed icon lifts above a blurred home screen
 function menu(acts, anchor, lift, plain) {
@@ -1564,10 +1650,13 @@ function closeQA(now) {
 function quick(id, tile) {
   const it = items()[id]; if (!it) return;
   const r = tile.querySelector('.ic').getBoundingClientRect(), inDock = P.dock.includes(id);
-  const acts = [['open', 'Buka', 'open']];
-  if (!it.sys) acts.push(['edit', 'Ubah Ikon', 'edit']);
+  const acts = [['open', 'Buka', 'open']], fo = !!it.folder;
+  if (fo) acts.push(['name', 'Ganti Nama', 'edit']);
+  else if (!it.sys) acts.push(['edit', 'Ubah Ikon', 'edit']);
   acts.push(['dock', inDock ? 'Hapus dari Dock' : 'Tambah ke Dock', 'dock']);
-  if (it.link) acts.push(['rm', 'Hapus Pintasan', 'trash', 1]); else if (!it.sys) acts.push(['hide', 'Sembunyikan', 'minusc', 1]);
+  if (!fo && folderOf(id)) acts.push(['out', 'Keluarkan dari Folder', 'folder']);
+  if (fo) acts.push(['un', 'Bubarkan Folder', 'trash', 1]);
+  else if (it.link) acts.push(['rm', 'Hapus Pintasan', 'trash', 1]); else if (!it.sys) acts.push(['hide', 'Sembunyikan', 'minusc', 1]);
   acts.push(0, ['home', 'Edit Layar Utama', 'apps']);
   const ov = menu(acts, r, '<div class="qa-ic" style="left:' + r.left + 'px;top:' + r.top + 'px">' + icon(it, '--ic:' + r.width + 'px') + '</div>');
   ov.addEventListener('click', e => {
@@ -1581,6 +1670,9 @@ function quick(id, tile) {
     else if (q === 'hide') hideItem(id);
     else if (q === 'rm') removeLink(id);
     else if (q === 'home') setEdit(true);
+    else if (q === 'name') openFolder(id, true);
+    else if (q === 'out') { takeOut(id); save(); renderTiles(); }
+    else if (q === 'un') ungroup(id);
   });
 }
 function wallMenu(x, y) {
@@ -1596,7 +1688,7 @@ function wallMenu(x, y) {
 function startDrag(e) {
   const t = $('#' + press.from + ' .tile[data-id="' + CSS.escape(press.id) + '"]');   // the grid may have re-rendered since pointerdown
   if (!t) { press = null; return; }
-  drag = { id: press.id, tile: t, from: press.from, ghost: t.cloneNode(true), over: press.from, edge: 0 };
+  drag = { id: press.id, tile: t, from: press.from, ghost: t.cloneNode(true), over: press.from, edge: 0, key: '', hit: null, hold: 0 };
   press = null;
   drag.ghost.classList.add('dragghost'); drag.ghost.querySelector('.x')?.remove();
   document.body.appendChild(drag.ghost); $('.home').classList.add('drag');
@@ -1612,54 +1704,213 @@ function flip(container, mutate) {
     if ((dx || dy) && Math.abs(dx) < innerWidth) el.animate([{ transform: 'translate(' + dx + 'px,' + dy + 'px)' }, { transform: 'none' }], { duration: 260, easing: EASE });
   }
 }
+// Where the dragged icon would go. The middle of another icon = put both in a folder, next to it = move there.
+// Both wait a moment (aim), so icons don't jump away while the finger is still on its way, like on iOS.
+const dragBox = () => drag.from === 'fold' ? $('#fpgs') : drag.from === 'dock' ? $('#dock') : $('#grid');
+function dragHit() {
+  const box = dragBox(), b = box.getBoundingClientRect(), x = drag.x, y = drag.y, ic = drag.ghost.querySelector('.ic').offsetWidth, own = drag.tile.getBoundingClientRect();
+  if (x >= own.left && x <= own.right && y >= own.top && y <= own.bottom) return null;
+  let best = null, bd = 1e9;
+  for (const el of $$('.tile[data-id]', box)) {
+    if (el === drag.tile) continue;
+    const r = el.getBoundingClientRect(); if (r.right < b.left || r.left > b.right) continue;
+    const cx = r.left + r.width / 2, d = Math.hypot(cx - x, r.top + ic / 2 - y);
+    if (d < bd) { bd = d; best = { el, cx }; }
+  }
+  if (!best || bd > Math.max(110, ic * 1.2)) return null;
+  const el = best.el, id = el.dataset.id;
+  if (drag.from === 'grid' && !P.folders[drag.id] && bd < ic * .4) return { merge: true, el, key: 'm:' + id };
+  const after = x > best.cx, ref = after ? el.nextSibling : el;
+  if (ref === drag.tile || (after ? el.nextSibling : el.previousSibling) === drag.tile) return null;
+  return { el, after, key: (after ? 'a:' : 'b:') + id };
+}
+function unaim() {
+  clearTimeout(drag.aimT); clearTimeout(drag.springT); drag.key = ''; drag.hit = null;
+  $$('.tile.mrg').forEach(t => t.classList.remove('mrg')); drag.ghost.classList.remove('small');
+}
+function aim() {
+  if (!drag) return;
+  const wait = drag.hold - performance.now();
+  if (wait > 0) { unaim(); drag.aimT = setTimeout(aim, wait + 10); return; }   // icons are still sliding
+  const h = dragHit(); if ((h ? h.key : '') === drag.key) return;
+  unaim(); if (!h) return;
+  drag.key = h.key; drag.hit = h;
+  drag.aimT = setTimeout(() => {
+    if (!drag) return;
+    const n = dragHit(); if (!n || n.key !== h.key) return aim();
+    if (!h.merge) { drag.key = ''; drag.hit = null; return place(h); }
+    h.el.classList.add('mrg'); drag.ghost.classList.add('small'); navigator.vibrate && navigator.vibrate(8);
+    if (P.folders[h.el.dataset.id]) drag.springT = setTimeout(() => drag && enterFolder(h.el.dataset.id), 900);   // keep holding: the folder opens
+  }, h.merge ? 200 : 130);
+}
+function place(h) {
+  const box = dragBox();
+  flip(box, () => { h.el.parentNode.insertBefore(drag.tile, h.after ? h.el.nextSibling : h.el); spill(box); });
+  drag.hold = performance.now() + 280;
+}
+// a page that got one icon too many hands its last one to the next page
+function spill(box) {
+  if (box.id === 'dock') return;
+  const fold = box.id === 'fpgs', pg = $$(fold ? '.fpage' : '.page', box);
+  for (let i = 0; i < pg.length; i++) {
+    const t = $$('.tile', pg[i]), cap = fold ? 9 : i ? L.per : L.first;
+    while (t.length > cap) {
+      if (!pg[i + 1]) { const n = document.createElement('section'); n.className = fold ? 'fpage' : 'page'; pg[i].after(n); pg.push(n); }
+      pg[i + 1].prepend(t.pop());
+    }
+  }
+}
+function pageEdge(edge, go) {
+  if (edge === drag.edge) return;
+  clearTimeout(drag.edgeT); drag.edge = edge;
+  if (edge) drag.edgeT = setTimeout(function step() { if (!drag) return; unaim(); drag.hold = performance.now() + 450; go(edge); aim(); drag.edgeT = setTimeout(step, 900); }, 600);
+}
 function moveDrag(e) {
   e.preventDefault && e.preventDefault();
+  drag.x = e.clientX; drag.y = e.clientY;
   drag.ghost.style.left = e.clientX + 'px'; drag.ghost.style.top = e.clientY + 'px';
-  const bar = $('#dockbar'), grid = $('#grid'), dr = bar.getBoundingClientRect(), gr = grid.getBoundingClientRect();
+  if (drag.from === 'fold') {
+    const r = $('#fpan').getBoundingClientRect(), off = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom, out = off && !drag.came;   // came = opened under the finger: first has to enter the panel
+    if (!off) drag.came = false;
+    if (out !== !!drag.out) { drag.out = out; clearTimeout(drag.outT); if (out) drag.outT = setTimeout(() => drag && leaveFolder(), 350); }
+    pageEdge(off ? 0 : e.clientX < r.left + 26 ? -1 : e.clientX > r.right - 26 ? 1 : 0, foldPage);
+    return off ? unaim() : aim();
+  }
+  const bar = $('#dockbar'), dr = bar.getBoundingClientRect(), gr = $('#grid').getBoundingClientRect();
   const inDock = e.clientX >= dr.left - 10 && e.clientX <= dr.right + 10 && e.clientY >= dr.top - 10 && e.clientY <= dr.bottom + 10;
   bar.classList.toggle('hot', inDock && drag.from === 'grid' && !P.dock.includes(drag.id));
   drag.over = inDock ? 'dock' : 'grid';
   // hold at the left/right edge to move to the next page
-  const edge = drag.from === 'grid' && !inDock ? (e.clientX < gr.left + 40 ? -1 : e.clientX > gr.right - 40 ? 1 : 0) : 0;
-  if (edge !== drag.edge) { clearTimeout(drag.edgeT); drag.edge = edge; if (edge) drag.edgeT = setTimeout(function step() { if (!drag) return; goPage(curPage() + edge); drag.edgeT = setTimeout(step, 900); }, 600); }
-  const box = drag.from === 'dock' ? $('#dock') : grid;
-  if ((drag.from === 'dock') !== inDock) return;           // reordering stays inside its own container
-  let best = null, bd = 1e9;
-  for (const el of $$('.tile[data-id]', box)) {
-    if (el === drag.tile) continue;
-    const r = el.getBoundingClientRect(); if (r.right < gr.left || r.left > gr.right) continue;
-    const cx = r.left + r.width / 2, cy = r.top + r.height / 2, d = (cx - e.clientX) ** 2 + (cy - e.clientY) ** 2;
-    if (d < bd) { bd = d; best = { el, r, cx }; }
-  }
-  if (!best || bd > 110 * 110) return;
-  const after = e.clientX > best.cx;
-  const ref = after ? best.el.nextSibling : best.el;
-  if (ref === drag.tile || (after && best.el.nextSibling === drag.tile) || (!after && best.el.previousSibling === drag.tile)) return;
-  flip(box, () => best.el.parentNode.insertBefore(drag.tile, ref));
+  pageEdge(drag.from === 'grid' && !inDock ? (e.clientX < gr.left + 40 ? -1 : e.clientX > gr.right - 40 ? 1 : 0) : 0, d => goPage(curPage() + d));
+  if ((drag.from === 'dock') !== inDock) return unaim();   // reordering stays inside its own container
+  aim();
 }
 function endDrag(e) {
-  const d = drag; drag = null;
-  clearTimeout(d.edgeT);
+  const d = drag, h = e && d.hit, ids = q => $$(q + ' .tile[data-id]').map(t => t.dataset.id);
+  if (h && !h.merge) place(h);   // dropped before the icons moved aside
+  unaim(); drag = null; dragEnd = performance.now();
+  clearTimeout(d.edgeT); clearTimeout(d.outT);
   d.ghost.remove(); d.tile.classList.remove('src'); $('#dockbar').classList.remove('hot'); $('.home')?.classList.remove('drag');
-  ['#grid', '#dock', '#recents'].forEach(q => { const el = $(q); if (el) el._h = null; });   // the drag moved nodes: rebuild
+  ['#grid', '#dock', '#recents', '#fpgs'].forEach(q => { const el = $(q); if (el) el._h = null; });   // the drag moved nodes: rebuild
   if (!e) return renderTiles();
-  if (d.from === 'grid' && d.over === 'dock') {
+  let made = null;
+  if (d.from === 'fold') {
+    const f = $('#fold').dataset.id, list = ids('#fpgs');
+    if (d.out) takeOut(d.id);
+    else {
+      const top = homeIds().filter(x => x !== d.id); if (folderOf(d.id) !== f) dropOut(d.id);
+      P.folders[f].ids = [...new Set(list.concat(P.folders[f].ids))]; setOrder(top);
+    }
+  } else if (d.from === 'grid' && d.over === 'dock') {
     if (!P.dock.includes(d.id)) { if (P.dock.length >= 7) toast('Dock maksimal 7 ikon.'); else P.dock.push(d.id); }
   } else if (d.from === 'dock' && d.over === 'grid') {
     P.dock = P.dock.filter(x => x !== d.id);
   } else if (d.from === 'dock') {
-    P.dock = [...new Set($$('#dock .tile[data-id]').map(t => t.dataset.id))];
+    P.dock = [...new Set(ids('#dock'))];
   } else {
-    const shown = $$('#grid .tile[data-id]').map(t => t.dataset.id), rest = order().filter(id => !shown.includes(id));
-    P.order = [...new Set(shown.concat(rest))];
+    let top = ids('#grid');
+    const to = h && h.merge ? h.el.dataset.id : null;
+    if (to !== folderOf(d.id) || !to) dropOut(d.id);
+    if (to) {
+      top = top.filter(x => x !== d.id);
+      if (P.folders[to]) P.folders[to].ids = [...new Set(P.folders[to].ids.concat(d.id))];
+      else {
+        made = 'f-' + Date.now().toString(36); P.folders[made] = { name: folderName([to, d.id]), ids: [to, d.id] };
+        top = top.map(x => x === to ? made : x);
+      }
+    }
+    setOrder(top.filter(x => items()[x]));
   }
   save(); renderTiles();
+  if (made) openFolder(made);
+}
+
+// ---------- open folder ----------
+let dragEnd = 0;
+function openFolder(id, rename) {
+  const it = items()[id]; if (!it || !it.folder || !$('#grid')) return;
+  closeFolder(true);
+  if (rename) setEdit(true, true);
+  const el = document.createElement('div'); el.className = 'fold'; el.id = 'fold'; el.dataset.id = id;
+  el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Folder ' + it.name);
+  el.innerHTML = '<div class="ft"><input id="fname" maxlength="30" autocomplete="off" spellcheck="false" enterkeyhint="done" aria-label="Nama folder"><button id="fclr" aria-label="Hapus nama">' + svg('close', 3) + '</button></div>' +
+    '<div class="fpan" id="fpan"><div class="fpgs" id="fpgs"></div><div class="fdots" id="fdots" hidden></div></div>';
+  document.body.appendChild(el);
+  const n = $('#fname'), g = $('#fpgs'); n.value = it.name; n.readOnly = !editing;
+  n.oninput = () => { if (P.folders[id]) { P.folders[id].name = n.value.trim(); save(); renderTiles(); } };
+  n.onblur = () => { const f = items()[id]; if (f) n.value = f.name; };
+  n.onkeydown = e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); n.blur(); } };
+  $('#fclr').onclick = () => { n.value = ''; n.focus(); };
+  g.addEventListener('scroll', foldDots, { passive: true });
+  let wheelT = 0;
+  g.addEventListener('wheel', e => {
+    if (Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
+    e.preventDefault(); if (Date.now() - wheelT < 450 || Math.abs(e.deltaY) < 8) return;
+    wheelT = Date.now(); foldPage(e.deltaY > 0 ? 1 : -1);
+  }, { passive: false });
+  el.addEventListener('click', e => {   // a tap beside the panel closes it (the click that ends a drag does not)
+    if (e.target !== el || performance.now() - dragEnd < 80) return;
+    if (document.activeElement === n) n.blur(); else closeFolder();
+  });
+  paintFolder(); foldZoom(el, true);
+  if (rename) { n.focus(); n.select(); }
+}
+function foldZoom(el, open) {
+  const p = $('.fpan', el), ic = findIcHome(el.dataset.id); if (RM || !ic) return;
+  const a = ic.getBoundingClientRect(), b = p.getBoundingClientRect();
+  const far = { transform: 'translate(' + (a.left + a.width / 2 - b.left - b.width / 2) + 'px,' + (a.top + a.height / 2 - b.top - b.height / 2) + 'px) scale(' + a.width / b.width + ',' + a.height / b.height + ')', opacity: .2 }, near = { transform: 'none', opacity: 1 };
+  p.animate(open ? [far, near] : [near, far], { duration: open ? 340 : 220, easing: EASE, fill: open ? 'none' : 'forwards' });
+}
+function findIcHome(id) {
+  return $$('#grid .tile[data-id="' + CSS.escape(id) + '"] .icw, #dock .tile[data-id="' + CSS.escape(id) + '"] .icw').find(el => { const r = el.getBoundingClientRect(); return r.left >= -2 && r.right <= innerWidth + 2; });
+}
+function closeFolder(now) {
+  const el = $('#fold'); if (!el) return;
+  if (document.activeElement && el.contains(document.activeElement)) document.activeElement.blur();
+  el.id = ''; $$('[id]', el).forEach(x => x.removeAttribute('id'));
+  if (now || RM) return el.remove();
+  el.classList.add('out'); foldZoom(el, false); setTimeout(() => el.remove(), 230);
+}
+function paintFolder() {
+  const el = $('#fold'); if (!el || drag) return;
+  const m = items(), f = m[el.dataset.id]; if (!f || !f.ids.length) return closeFolder();
+  const g = $('#fpgs'), pages = [], at = g.scrollLeft; for (let i = 0; i < f.ids.length; i += 9) pages.push(f.ids.slice(i, i + 9));
+  setHtml(g, pages.map(p => '<section class="fpage">' + p.map(id => tileHtml(m[id], 'fold')).join('') + '</section>').join(''));
+  g.scrollLeft = at;
+  const n = $('#fname'); if (document.activeElement !== n) n.value = f.name;
+  foldDots();
+}
+function foldDots() {
+  const g = $('#fpgs'), d = $('#fdots'); if (!g) return;
+  const n = $$('.fpage', g).length, c = Math.round(g.scrollLeft / (g.clientWidth || 1));
+  d.hidden = n < 2; setHtml(d, '<i></i>'.repeat(n)); $$('i', d).forEach((x, i) => x.classList.toggle('on', i === c));
+}
+function foldPage(by) {
+  const g = $('#fpgs'); if (!g) return;
+  g.scrollTo({ left: (Math.round(g.scrollLeft / g.clientWidth) + by) * g.clientWidth, behavior: RM ? 'auto' : 'smooth' });
+}
+// dragging an app out of the panel: the folder closes and the drag goes on over the home screen …
+function leaveFolder() {
+  const f = $('#fold').dataset.id, pg = $$('#grid .page')[curPage()], t = $('.tile[data-id="' + CSS.escape(f) + '"]', pg);
+  $$('#grid .tile[data-id="' + CSS.escape(drag.id) + '"]').forEach(x => x.remove());
+  flip($('#grid'), () => { t ? t.after(drag.tile) : pg.append(drag.tile); spill($('#grid')); });
+  unaim(); clearTimeout(drag.edgeT); drag.edge = 0; drag.from = 'grid'; drag.over = 'grid'; drag.out = drag.came = false; drag.hold = performance.now() + 300;
+  closeFolder(); aim();
+}
+// … and holding an app over a folder opens it, to drop the app at the right place inside
+function enterFolder(f) {
+  unaim(); const d = drag; drag = null; openFolder(f); drag = d;
+  if (!$('#fold')) return;
+  $$('#fpgs .tile[data-id="' + CSS.escape(d.id) + '"]').forEach(x => x.remove());
+  const pg = $$('#fpgs .fpage'); pg[pg.length - 1].append(d.tile); spill($('#fpgs')); foldDots();
+  clearTimeout(d.edgeT); d.edge = 0; d.from = 'fold'; d.out = false; d.came = true; d.hold = performance.now() + 380; aim();
 }
 
 // ---------- spotlight search ----------
 function openSpot(initial) {
   if ($('#spot') || !$('#grid')) return;
   if (editing) setEdit(false);
+  closeFolder(true);
   const el = document.createElement('div'); el.className = 'spot'; el.id = 'spot';
   el.innerHTML = '<div class="sp-in"><label class="sp-f">' + svg('search', 2.2) + '<input id="sq" placeholder="Cari aplikasi" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go"></label>' +
     '<button class="tbtn" id="spx">Batal</button></div><div class="sp-b" id="spb"></div>';
@@ -1802,7 +2053,7 @@ function settings() {
     $$('[data-show]', el).forEach(b => b.onclick = () => { P.hidden = P.hidden.filter(x => x !== b.dataset.show); save(); renderTiles(); settings(); });
     $('#ehome', el).onclick = () => { closeSheet(); setEdit(true); };
     $('#addl', el).onclick = linkEditor;
-    $('#reset', el).onclick = () => { if (!confirm('Kembalikan urutan, nama, warna, dan Dock ke bawaan?')) return; const d = DEF(); Object.assign(P, { order: d.order, hidden: [], custom: {}, dock: d.dock }); save(); renderTiles(); settings(); };
+    $('#reset', el).onclick = () => { if (!confirm('Kembalikan urutan, folder, nama, warna, dan Dock ke bawaan?')) return; const d = DEF(); Object.assign(P, { order: d.order, hidden: [], custom: {}, folders: {}, dock: d.dock }); save(); renderTiles(); settings(); };
     $('#cpin', el).onclick = changePin;
     $('#cpass', el).onclick = changePass;
     $('#lk', el).onclick = lockNow;
@@ -1933,7 +2184,7 @@ addEventListener('visibilitychange', () => {
 // ---------- this page updates itself ----------
 // The portal stays open for days (pinned tab, Home Screen app) and amatu.js never reloads it, while the app list lives
 // in this file: when it comes back to the front (at most every 5 min) look for a newer version and reload if idle.
-const PORTAL_VER = '2026-12-16-resume';
+const PORTAL_VER = '2026-12-16-folder';
 let pvAt = Date.now();
 function portalUpdate() {
   if (document.visibilityState !== 'visible' || Date.now() - pvAt < 300000) return;
