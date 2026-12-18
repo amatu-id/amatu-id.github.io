@@ -578,6 +578,7 @@ const P_ = {
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
   book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7"/>',
+  qrcam: '<path d="M4 8.5V6a2 2 0 0 1 2-2h2.5M15.5 4H18a2 2 0 0 1 2 2v2.5M20 15.5V18a2 2 0 0 1-2 2h-2.5M8.5 20H6a2 2 0 0 1-2-2v-2.5M8 9v6M11 9v6M13.5 9v6M16 9v6"/>',
   camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
   music: '<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
   bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
@@ -856,6 +857,9 @@ const ART = {
     '<rect x="30" y="68" width="40" height="3.200" rx="1.600" fill="#1f3a5f"/><rect x="30" y="76" width="27" height="2.600" rx="1.300" fill="#b9c6d8"/>',
   fingerprint: () => bgG('#f4714a', '#b52f10') +
     '<g fill="none" stroke="#fff" stroke-width="5.6" stroke-linecap="round"><path d="M24 60V50a26 26 0 0 1 52 0v10"/><path d="M34 74c2-7 2-14 2-24a14 14 0 0 1 28 0c0 11-.6 18-3 26"/><path d="M50 50c0 14 0 20-3 30" stroke="#ffd9a8"/></g>',
+  qrcam: () => bgG('#ffe04a', '#f7b500') +
+    '<path d="M18 35V25a7 7 0 0 1 7-7h10M65 18h10a7 7 0 0 1 7 7v10M82 65v10a7 7 0 0 1-7 7H65M35 82H25a7 7 0 0 1-7-7V65" fill="none" stroke="#14161a" stroke-width="7" stroke-linecap="round"/>' +
+    '<path d="M31 34h5v32h-5zM40 34h3v32h-3zM47 34h8v32h-8zM59 34h3v32h-3zM66 34h3v32h-3z" fill="#14161a"/>',
   shortlink: () => bgG('#7f7dff', '#3a2fc4') +
     '<g transform="rotate(-45 50 50)" fill="none" stroke-width="9.5"><rect x="15" y="37" width="40" height="26" rx="13" stroke="#fff"/><rect x="45" y="37" width="40" height="26" rx="13" stroke="#ffd23f"/><path d="M45 37h4a13 13 0 0 1 6 1.500" stroke="#fff" stroke-linecap="butt"/></g>',
   pdf: () => bgG('#ff6b5e', '#c81e1e') +
@@ -891,7 +895,7 @@ const ART = {
 // colour behind the zoom-open animation (roughly the icon's own background)
 const BASE = { docs: '#2a74ef', spreadsheet: '#1fb04a', resume: '#0b5563', msproject: '#0f7a55', notes: '#fdfdfd', saku: '#141415', sketchup: '#e9475a', autocad: '#2a35a8', drone: '#0b4fa8', maps: '#ece6d8', corel: '#4cba57',
   photoshop: '#132b47', canva: '#b55ae0', calc: '#232325', planner: '#ffffff', btcusdt: '#0b0b0c', xauusd: '#15110a', scalping: '#0f141c', exness: '#141d22', tradingview: '#0f141c', ajaib: '#08141f', rumah3d: '#4aa6fa', rab: '#f7b638', english: '#ff8a20',
-  mandarin: '#2272ec', guitars: '#e5672a', piano: '#202022', prime: '#16171c', struk: '#1aa892', scan: '#1f2937', totext: '#2563eb', translator: '#5468ff', presentation: '#f58a1f', paparan: '#4b3fd6', sketch: '#f2566a', collage: '#8b5cf6', games: '#7c3aed', downloader: '#e11d48', background: '#1e88ee', enhance: '#f97316', pdf: '#e5322d', playlist: '#15a98c', capcut: '#0ea5c0', shortlink: '#4338ca', fingerprint: '#c23c17', cv: '#1f3a5f', settings: '#b4b4ba' };
+  mandarin: '#2272ec', guitars: '#e5672a', piano: '#202022', prime: '#16171c', struk: '#1aa892', scan: '#1f2937', qrcam: '#ffcb1f', totext: '#2563eb', translator: '#5468ff', presentation: '#f58a1f', paparan: '#4b3fd6', sketch: '#f2566a', collage: '#8b5cf6', games: '#7c3aed', downloader: '#e11d48', background: '#1e88ee', enhance: '#f97316', pdf: '#e5322d', playlist: '#15a98c', capcut: '#0ea5c0', shortlink: '#4338ca', fingerprint: '#c23c17', cv: '#1f3a5f', settings: '#b4b4ba' };
 const artCache = {};
 function artSrc(id) {
   const k = id === 'planner' ? id + new Date().toDateString() : id;
@@ -933,6 +937,7 @@ const APPS = [
   { id: 'prime', name: 'Amatu Prime', icon: 'prime', c: 11, d: 'Ilmu bicara & kendali diri: tata bicara, emosi, sikap, pengaruh, politik, rayuan, negosiasi, deal & marketing + contoh kalimat' },
   { id: 'struk', name: 'Struk', icon: 'receipt', c: 3, d: 'Nota, invoice, kuitansi ke PDF/gambar' },
   { id: 'scan', name: 'Scan', icon: 'scan', c: 15, d: 'Pindai dokumen jadi PDF/JPG rapi' },
+  { id: 'qrcam', name: 'QRCam', icon: 'qrcam', c: 11, d: 'Scan QR Code, barcode belanja, dan kode apa pun lewat kamera atau foto: buka link, salin, riwayat scan' },
   { id: 'totext', name: 'ToText', icon: 'text', c: 0, d: 'Foto/PDF dokumen jadi teks rapi, siap disalin' },
   { id: 'sketch', name: 'Sketch Paint', icon: 'brush', c: 10, d: 'Menggambar & melukis: kuas, lapisan, teks, foto, kanvas tak terbatas' },
   { id: 'collage', name: 'Kolase', icon: 'collage', c: 8, d: 'Kolase foto & susun banyak foto otomatis ke kertas A4' },
@@ -956,7 +961,7 @@ const COLORS = [
 ];
 const grad = i => { const c = COLORS[i] || COLORS[14]; return 'linear-gradient(160deg,' + c[0] + ',' + c[1] + ')'; };
 const ICON_CHOICES = ['doc', 'chartpro', 'finger', 'sheet', 'gantt', 'note', 'wallet', 'cube', 'compass', 'pen', 'image', 'palette', 'calc', 'calendar', 'chart', 'house', 'ruler',
-  'receipt', 'star', 'folder', 'globe', 'book', 'lang', 'translate', 'paparan', 'memo', 'guitar', 'piano', 'prime', 'drone', 'camera', 'music', 'bolt', 'grid', 'map', 'heart', 'cart', 'link', 'scan', 'text', 'brush', 'collage', 'game', 'download', 'cutout', 'enhance', 'pdf', 'capcut', 'gold', 'scalp', 'trade', 'radar'];
+  'receipt', 'star', 'folder', 'globe', 'book', 'lang', 'translate', 'paparan', 'memo', 'guitar', 'piano', 'prime', 'drone', 'camera', 'music', 'bolt', 'grid', 'map', 'heart', 'cart', 'link', 'scan', 'qrcam', 'text', 'brush', 'collage', 'game', 'download', 'cutout', 'enhance', 'pdf', 'capcut', 'gold', 'scalp', 'trade', 'radar'];
 const WALLS = [['amatu', 'Signature'], ['aurora', 'Aurora'], ['senja', 'Senja'], ['laut', 'Laut'], ['hutan', 'Hutan'], ['grafit', 'Grafit'], ['polos', 'Polos']];
 
 // ---------- per-account portal settings (synced like every other key) ----------
@@ -965,7 +970,7 @@ const DEF = () => ({ v: 1, order: APPS.map(a => a.id).concat('settings'), hidden
 // An account that saved its own layout gets apps released later appended after "Pengaturan" (last page).
 // Apps listed here are placed ONCE next to their neighbour in APPS instead (Prime right after Amatu Piano),
 // with a blue dot before the name until opened (max 21 days). Add each new app here: id: 'release date'.
-const NEW_APPS = { prime: '2026-11-15', drone: '2026-11-15', msproject: '2026-11-18', maps: '2026-11-18', exness: '2026-11-18', fingerprint: '2026-11-24', tradingview: '2026-11-24', ajaib: '2026-12-11', resume: '2026-12-16' };
+const NEW_APPS = { prime: '2026-11-15', drone: '2026-11-15', msproject: '2026-11-18', maps: '2026-11-18', exness: '2026-11-18', fingerprint: '2026-11-24', tradingview: '2026-11-24', ajaib: '2026-12-11', resume: '2026-12-16', qrcam: '2026-12-18' };
 function placeNew(p) {
   const ids = APPS.map(a => a.id), now = Date.now(); let ch = false;
   p.placed = Array.isArray(p.placed) ? p.placed : []; p.fresh = p.fresh && typeof p.fresh === 'object' ? p.fresh : {};
@@ -1061,7 +1066,7 @@ function ungroup(f) {
 const KINDS = [['Trading', 'btcusdt xauusd scalping exness tradingview ajaib'], ['Kantor', 'docs spreadsheet presentation msproject paparan resume notes planner pdf cv'],
   ['Teknik', 'sketchup autocad drone maps rumah3d rab calc'], ['Desain', 'corel photoshop canva sketch collage background enhance'],
   ['Belajar', 'english mandarin translator prime'], ['Musik', 'guitars piano playlist'], ['Hiburan', 'games capcut downloader'],
-  ['Keuangan', 'saku struk'], ['Utilitas', 'scan totext shortlink fingerprint settings']];
+  ['Keuangan', 'saku struk'], ['Utilitas', 'scan qrcam totext shortlink fingerprint settings']];
 function folderName(ids) {
   for (const id of ids) { const k = KINDS.find(x => x[1].split(' ').includes(id)); if (k) return k[0]; }
   return 'Folder';
@@ -2368,7 +2373,7 @@ addEventListener('visibilitychange', () => {
 // ---------- this page updates itself ----------
 // The portal stays open for days (pinned tab, Home Screen app) and amatu.js never reloads it, while the app list lives
 // in this file: when it comes back to the front (at most every 5 min) look for a newer version and reload if idle.
-const PORTAL_VER = '2026-12-18-signature';
+const PORTAL_VER = '2026-12-18-qrcam';
 let pvAt = Date.now();
 function portalUpdate() {
   if (document.visibilityState !== 'visible' || Date.now() - pvAt < 300000) return;
