@@ -83,6 +83,11 @@ svg{display:block}
   -webkit-mask:var(--sq) center/100% 100% no-repeat;mask:var(--sq) center/100% 100% no-repeat;transition:filter .15s}
 .ic img{width:100%;height:100%;display:block;pointer-events:none;-webkit-user-drag:none;user-select:none}
 .ic svg{width:50%;height:50%}
+/* shortcut with the icon of its own site: app artwork fills the tile, a small site icon sits on white */
+.ic.pic{background:#fff}
+.ic.pic img{object-fit:cover}
+.ic.pic-pad img,.ic.pic-tiny img{width:66%;height:66%;object-fit:contain;border-radius:14%}
+.ic.pic-tiny img{width:50%;height:50%}
 
 /* ---------- gate ---------- */
 .center{min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:24px 16px}
@@ -1015,7 +1020,7 @@ function items() {
   const m = {};
   for (const a of APPS) m[a.id] = { id: a.id, name: a.name, icon: a.icon, c: a.c, d: a.d, href: '/' + a.id + '/', app: true, art: true };
   m.settings = { id: 'settings', name: 'Pengaturan', icon: 'gear', c: 14, d: 'Tampilan, keamanan, akun', sys: true, art: true };
-  for (const l of P.links || []) m[l.id] = { id: l.id, name: l.name || 'Pintasan', icon: l.icon || 'link', c: l.c ?? 14, d: l.url, href: l.url, link: true };
+  for (const l of P.links || []) m[l.id] = { id: l.id, name: l.name || 'Pintasan', icon: l.icon || 'link', c: l.c ?? 14, d: l.url, href: l.url, link: true, pic: linkPic(l) };
   for (const id in P.custom || {}) if (m[id]) {
     const c = P.custom[id]; if (c.name) m[id].name = c.name;
     if (c.icon) { m[id].icon = c.icon; m[id].art = false; } if (c.c != null) { m[id].c = c.c; m[id].art = false; }
@@ -1075,9 +1080,86 @@ function folderName(ids) {
 // the icon itself: artwork for built-in apps, a coloured glyph for shortcuts and customised icons
 function icon(it, st = '', cls = '') {
   if (it.folder) return '<div class="ic fic' + cls + '" style="' + st + '"><div class="fg">' + it.kids.map(k => icon(k)).join('') + '</div></div>';
+  if (it.pic) return '<div class="ic pic pic-' + it.pic.k + cls + '" style="' + st + '"><img src="' + esc(it.pic.k === 'art' ? artSrc(it.pic.u) : it.pic.u) + '" alt="" draggable="false" referrerpolicy="no-referrer"' + (it.pic.k === 'art' ? '' : ' data-pic') + '></div>';
   return '<div class="ic' + cls + '" style="' + (it.art ? '' : 'background:' + grad(it.c) + ';') + st + '">' +
     (it.art ? '<img src="' + artSrc(it.id) + '" alt="" draggable="false">' : svg(it.icon)) + '</div>';
 }
+// ---------- shortcuts show the icon of the site they open ----------
+// l.img = { h: key of the address, k: 'app' | 'fill' | 'pad' | 'tiny' | 'none', u: image address, t: when } (synced with P);
+// l.sym = true once the person picks a colour or symbol. Only the host name is sent out, never the full address.
+// Well-known sites: App Store id, then the hosts. Subdomains count too, except with "=" (that host only); "host/part" = first part of the path; 0 = not an app.
+const STORE = {};
+`310633997 whatsapp.com wa.me;1386412985 business.whatsapp.com;389801252 instagram.com;284882215 facebook.com fb.com;454638411 messenger.com m.me;514643583 business.facebook.com
+6446901002 threads.net threads.com;333903271 x.com twitter.com;1235601864 tiktok.com;686449807 telegram.org t.me telegram.me;288429040 linkedin.com;429047995 pinterest.com;985746746 discord.com;1064216828 reddit.com
+544007664 youtube.com youtu.be;1017492454 music.youtube.com;422689480 mail.google.com gmail.com;507874739 drive.google.com;842842640 =docs.google.com docs.google.com/document;842849113 docs.google.com/spreadsheets sheets.google.com
+879478102 docs.google.com/presentation slides.google.com;0 docs.google.com/forms;585027354 maps.google.com google.com/maps maps.app.goo.gl;909319292 calendar.google.com google.com/calendar;962194608 photos.google.com;1096918571 meet.google.com
+1029207872 keep.google.com;6477489729 gemini.google.com;414706506 translate.google.com;284815942 =google.com =google.co.id
+1113153706 teams.microsoft.com teams.live.com;951937596 outlook.com outlook.live.com outlook.office.com;477537958 onedrive.com onedrive.live.com;546505307 zoom.us zoom.com
+6448311069 chatgpt.com chat.openai.com;6473753684 claude.ai;6737597349 deepseek.com;1477376905 =github.com;897446215 canva.com;1232780281 notion.so notion.com;461504587 trello.com;327630330 dropbox.com;1500855883 capcut.com
+1001394201 tokopedia.com;959841443 shopee.co.id;785385147 lazada.co.id;1034231507 blibli.com;1003169137 bukalapak.com;297606951 =amazon.com;436672029 aliexpress.com
+363590051 netflix.com;324684580 spotify.com;1446075923 disneyplus.com;1048858798 vidio.com;460177396 twitch.tv;442914988 =detik.com;535483055 kompas.com;1242195037 kompas.id;925667511 cnnindonesia.com
+551587254 =bca.co.id;1440241902 mybca.bca.co.id;1439730817 =bri.co.id;1437123008 dana.id;6446321594 gopay.co.id;944875099 gojek.com;647268330 grab.com;898244857 traveloka.com;890405921 tiket.com;283646709 paypal.com;323229106 waze.com
+1436799971 binance.com;1184800207 stockbit.com;1473916571 ajaib.co.id`.split(/[;\n]/).forEach(x => { const [id, ...hs] = x.trim().split(' '); hs.forEach(h => STORE[h] = +id); });
+function linkInfo(url) {
+  let u; try { u = new URL(url); } catch { return null; }
+  const host = u.hostname.toLowerCase(), h = host.replace(/^www\./, ''), seg = u.pathname.split('/')[1] || '';
+  if ((u.origin === location.origin || h === 'amatu-id.github.io') && Object.hasOwn(ART, seg)) return { art: seg };   // one of the portal's own apps
+  let id = STORE[h + '/' + seg] ?? STORE['=' + h];
+  for (let x = h; id == null && x.includes('.'); x = x.slice(x.indexOf('.') + 1)) id = STORE[x];
+  // names and addresses of a home or office network are never sent out
+  const local = !host.includes('.') || /^[\d.]+$/.test(host) || /\.(local|lan|home|internal|intranet|corp|localhost|test|arpa)$/.test(host);
+  return { host: u.host.toLowerCase(), id: id || 0, local, key: (id || 0) + '|' + u.host.toLowerCase() };
+}
+const deadPic = new Set(), picBusy = new Set(), picAgain = new Set();
+function linkPic(l) {
+  if (l.sym || l.icon && l.icon !== 'link') return null;
+  const f = linkInfo(l.url); if (!f) return null;
+  if (f.art) return { k: 'art', u: f.art };
+  return l.img && l.img.h === f.key && l.img.u && /^https:\/\//.test(l.img.u) && !deadPic.has(l.img.u) ? { k: /^(app|fill|pad|tiny)$/.test(l.img.k) ? l.img.k : 'pad', u: l.img.u } : null;
+}
+const picSize = src => new Promise(ok => {   // natural width, 0 = no image
+  const i = new Image(), end = n => { clearTimeout(t); i.onload = i.onerror = null; ok(n); }, t = setTimeout(() => end(0), 9000);
+  i.referrerPolicy = 'no-referrer'; i.onload = () => end(i.naturalWidth); i.onerror = () => end(0); i.src = src;
+});
+async function findPic(f) {
+  if (f.local) return null;
+  if (f.id) try {
+    const r = await fetch('https://itunes.apple.com/lookup?country=id&id=' + f.id, { referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(9000) }), a = (await r.json()).results[0].artworkUrl512;
+    const u = a.replace(/\/512x512bb\.\w+$/, '/256x256bb.png'); if (await picSize(u)) return { k: 'app', u };
+  } catch { }
+  const touch = 'https://' + f.host + '/apple-touch-icon.png', ico = 'https://' + f.host + '/favicon.ico';
+  const fav = 'https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&size=256&url=' + encodeURIComponent('https://' + f.host);
+  const [a, b] = await Promise.all([picSize(touch), picSize(fav)]);
+  if (a >= 100) return { k: 'fill', u: touch };
+  const pad = (n, u) => ({ k: n < 64 ? 'tiny' : 'pad', u });
+  if (b > 16) return pad(b, fav);   // 16 px = the grey globe Google sends for "no icon"
+  if (a >= 32) return pad(a, touch);
+  const c = await picSize(ico); return c >= 16 ? pad(c, ico) : null;
+}
+// Looks up the icons that are missing. Old shortcuts get theirs the first time the portal opens; a miss is tried again after a day.
+async function linkIcons() {
+  if (!navigator.onLine) return;
+  for (const l of [...P.links || []]) {
+    if (l.sym || l.icon && l.icon !== 'link' || picBusy.has(l.id)) continue;
+    const f = linkInfo(l.url); if (!f || f.art || f.local) continue;
+    const g = l.img && l.img.h === f.key ? l.img : null, dead = g && deadPic.has(g.u) && !picAgain.has(l.id);
+    if (g && !dead && (g.k === 'app' || g.k !== 'none' && !f.id || Date.now() - g.t < 864e5)) continue;
+    if (dead) picAgain.add(l.id);
+    picBusy.add(l.id);
+    let r = null; try { r = await findPic(f); } catch { } finally { picBusy.delete(l.id); }
+    const now = (P.links || []).find(x => x.id === l.id), n = now && linkInfo(now.url);   // P may have been replaced by a sync meanwhile
+    if (!A.sess() || !now || now.sym || !n || n.key !== f.key || !r && (!navigator.onLine || g && g.u)) continue;
+    if (r) deadPic.delete(r.u);
+    now.img = Object.assign({ h: f.key, t: Date.now() }, r || { k: 'none' });
+    save(); if ($('#grid') && !drag) renderTiles();
+    const pv = $('#pv'); if (pv && pv.dataset.id === l.id) pv.innerHTML = icon(items()[l.id], '--ic:64px');
+  }
+}
+let picT = 0;
+document.addEventListener('error', e => {   // a saved icon no longer loads: show the symbol and look once more
+  const i = e.target; if (!i || i.tagName !== 'IMG' || !('pic' in i.dataset) || deadPic.has(i.src)) return;
+  deadPic.add(i.src); clearTimeout(picT); picT = setTimeout(() => { if ($('#grid') && !drag) renderTiles(); linkIcons(); }, 300);
+}, true);
 const baseOf = it => it.art ? BASE[it.id] || '#888' : (COLORS[it.c] || COLORS[14])[1];
 
 // ---------- small ui helpers ----------
@@ -1360,7 +1442,7 @@ function home(intro) {
   syncDot(); homeTimers.push(setInterval(syncDot, 1500));
   homeTimers.push(setInterval(() => { if (document.visibilityState === 'visible') A.pull().then(r => r.changed && refresh()).catch(() => { }); }, 30000));
   homeTimers.push(setInterval(() => { if (!A.unlocked()) lockNow(); }, 15000));
-  A.pull().then(r => r.changed && refresh()).catch(() => { });
+  A.pull().then(r => { if (r.changed) refresh(); else linkIcons(); }).catch(() => { });
   loadStat(); paintBat(); paintNet();
   if (back) closeBack(back.id);
   else if (intro) setTimeout(() => { const h = $('.home'); h && h.classList.remove('intro'); }, 1100);
@@ -1380,7 +1462,7 @@ function homeKeys(e) {
   if (e.key.length === 1 && /\S/.test(e.key) && !editing) { e.preventDefault(); openSpot(e.key); }
 }
 function lockNow() { A.lock(); closeSheet(); pinView('enter'); }
-function refresh() { P = load(); theme(); if ($('#grid') && !drag) relayout(); }
+function refresh() { P = load(); theme(); if ($('#grid') && !drag) relayout(); linkIcons(); }
 function tick() {
   const d = new Date(), t = hm(d);
   const sb = $('#sbt'); if (sb) { sb.textContent = t; $('#sbd').textContent = d.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short' }); }
@@ -2135,11 +2217,12 @@ function editor(id) {
   const c = Object.assign({}, P.custom[id] || {});
   const link = it.link ? P.links.find(l => l.id === id) : null;
   sheet(sheetHead('Ubah ikon') +
-    '<div class="prev"><div id="pv">' + icon(it, '--ic:64px') + '</div><div><b id="pvn">' + esc(it.name) + '</b><div class="soft" style="font-size:13px">' + esc(it.d || '') + '</div></div></div>' +
+    '<div class="prev"><div id="pv" data-id="' + esc(id) + '">' + icon(it, '--ic:64px') + '</div><div><b id="pvn">' + esc(it.name) + '</b><div class="soft" style="font-size:13px">' + esc(it.d || '') + '</div></div></div>' +
     '<label class="field"><span>Nama</span><input class="inp" id="nm" value="' + esc(it.name) + '" maxlength="40"></label>' +
     (link ? '<label class="field"><span>Alamat (URL)</span><input class="inp" id="url" value="' + esc(link.url) + '" inputmode="url"></label>' : '') +
-    (it.sys ? '' : '<div class="sec"><h3>Warna</h3><div class="sw" id="sw">' + COLORS.map((x, i) => '<button data-c="' + i + '" class="' + (!it.art && i === it.c ? 'on' : '') + '" style="background:' + grad(i) + '" aria-label="Warna ' + (i + 1) + '"></button>').join('') + '</div></div>' +
-    '<div class="sec"><h3>Simbol</h3><div class="icg" id="icg">' + ICON_CHOICES.map(n => '<button data-i="' + n + '" class="' + (!it.art && n === it.icon ? 'on' : '') + '">' + svg(n) + '</button>').join('') + '</div></div>') +
+    (link ? '<div class="sec"><div class="grp"><div class="row np"><span>Ikon asli dari situs</span><label class="switch"><input type="checkbox" id="au"' + (link.sym || link.icon && link.icon !== 'link' ? '' : ' checked') + '><i></i></label></div></div></div>' : '') +
+    (it.sys ? '' : '<div class="sec"><h3>Warna</h3><div class="sw" id="sw">' + COLORS.map((x, i) => '<button data-c="' + i + '" class="' + (!it.art && !it.pic && i === it.c ? 'on' : '') + '" style="background:' + grad(i) + '" aria-label="Warna ' + (i + 1) + '"></button>').join('') + '</div></div>' +
+    '<div class="sec"><h3>Simbol</h3><div class="icg" id="icg">' + ICON_CHOICES.map(n => '<button data-i="' + n + '" class="' + (!it.art && !it.pic && n === it.icon ? 'on' : '') + '">' + svg(n) + '</button>').join('') + '</div></div>') +
     '<div class="sec"><div class="grp"><div class="row np"><span>Tampilkan di Dock</span><label class="switch"><input type="checkbox" id="dk"' + (P.dock.includes(id) ? ' checked' : '') + '><i></i></label></div></div></div>' +
     '<div class="btns"><button class="btn" id="op">Buka</button>' +
     (link ? '<button class="btn danger" id="rm">Hapus pintasan</button>' : (it.sys ? '' : '<button class="btn ghost" id="hd">Sembunyikan</button>') + '<button class="btn ghost" id="rs">Bawaan</button>') + '</div>', el => {
@@ -2149,7 +2232,7 @@ function editor(id) {
       renderTiles();
     };
     const put = (k, v) => {
-      if (link) link[k] = v; else {
+      if (link) { link[k] = v; if (k !== 'name') { link.sym = true; $('#au', el).checked = false; } } else {
         c[k] = v;
         if (k === 'c' && c.icon == null) c.icon = items()[id].icon;    // a colour or symbol turns the artwork into a glyph icon
         if (k === 'icon' && c.c == null) c.c = items()[id].c;
@@ -2158,7 +2241,11 @@ function editor(id) {
       save(); upd();
     };
     $('#nm', el).oninput = e => put('name', e.target.value.trim());
-    if (link) $('#url', el).onchange = e => { link.url = fixUrl(e.target.value); e.target.value = link.url; save(); };
+    if (link) $('#url', el).onchange = e => { link.url = fixUrl(e.target.value); e.target.value = link.url; save(); upd(); linkIcons(); };
+    if (link) $('#au', el).onchange = e => {
+      if (e.target.checked) { delete link.sym; link.icon = 'link'; if (link.img && link.img.k === 'none') delete link.img; $$('#sw button,#icg button', el).forEach(x => x.classList.remove('on')); } else link.sym = true;
+      save(); upd(); linkIcons();
+    };
     if (!it.sys) {
       $('#sw', el).onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; $$('#sw button', el).forEach(x => x.classList.toggle('on', x === b)); put('c', +b.dataset.c); };
       $('#icg', el).onclick = e => { const b = e.target.closest('[data-i]'); if (!b) return; $$('#icg button', el).forEach(x => x.classList.toggle('on', x === b)); put('icon', b.dataset.i); };
@@ -2186,7 +2273,7 @@ function linkEditor() {
       if (!name || !/^https?:\/\/[^\s.]+\.[^\s]+/.test(url)) { $('#le', el).textContent = 'Isi nama dan alamat yang benar.'; return; }
       const id = 'l-' + Date.now().toString(36);
       P.links = (P.links || []).concat({ id, name, url, icon: 'link', c: 14 }); P.order = order().concat(id).filter((x, i, a) => a.indexOf(x) === i);
-      save(); closeSheet(); renderTiles();
+      save(); closeSheet(); renderTiles(); linkIcons();
     };
   });
 }
@@ -2375,7 +2462,7 @@ addEventListener('visibilitychange', () => {
 // ---------- this page updates itself ----------
 // The portal stays open for days (pinned tab, Home Screen app) and amatu.js never reloads it, while the app list lives
 // in this file: when it comes back to the front (at most every 5 min) look for a newer version and reload if idle.
-const PORTAL_VER = '2026-12-18-aman';
+const PORTAL_VER = '2026-12-18-ikon';
 let pvAt = Date.now();
 function portalUpdate() {
   if (document.visibilityState !== 'visible' || Date.now() - pvAt < 300000) return;
