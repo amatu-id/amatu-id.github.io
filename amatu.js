@@ -15,16 +15,18 @@
 
   const SB_URL = 'https://ieyqxmzztoxgpvwexbkj.supabase.co';
   const SB_KEY = 'sb_publishable_o-PQxhkJJ8FG4mHYTUqEBw_uXv9n-eG';
-  const VER = '2026-12-18-padat';
+  const VER = '2026-12-18-aman';
   const PORTAL = '/';
   const DRIVE_FN = SB_URL + '/functions/v1/amatu-drive/';
   const MAX_ROW = 25000000;     // bigger records stay on this device only
-  const BATCH = 3000000;
+  const BATCH = 3000000, BATCH_ROWS = 500;      // the server takes at most 2,000 rows a call
+  const PIC_MAX = 200000000, PART = 8000000;    // a picture or file over MAX_ROW travels in parts (blob|<part>, listed in blobm|<sha>)
   // Pictures and files inside a record (data: URLs, Blobs) travel as rows of their own, blob|<sha256>, sent once and
   // shared by every record that holds them. Before, a document with photos went up whole after every edit, and once it
   // passed MAX_ROW it silently stopped syncing (Amatu Docs 2026-12-03: 24.6 MB of scans, later edits never arrived).
   const BLOB_MIN = 32768, SPLIT_MIN = 131072;
-  const BLOB_RE = /data:[\w.+\/-]{1,120}(?:;[\w.+-]+=[\w.+-]*)*;base64,[A-Za-z0-9+\/]{32768,}={0,2}|"[A-Za-z0-9+\/]{32768,}={0,2}"/g;
+  const BLOB_AT = /data:[\w.+\/-]{1,120}(?:;[\w.+-]+=[\w.+-]*)*;base64,|"(?=[A-Za-z0-9+\/]{64})/g;      // where one can start
+  const B64 = new Uint8Array(65536); for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/') B64[c.charCodeAt(0)] = 1;
   const BTOK = '\\u001bAMTB:', BTOK_END = '\\u001b';      // JSON escape text: ESC AMTB:<sha256> ESC
   const BTOK_RE = /\\u001bAMTB:([0-9a-f]{64})\\u001b/g;
   const BDB = 'pt-amatu-blobs';  // this device's copy of those rows (never synced itself)
@@ -557,13 +559,84 @@
     const curStore = c => { const s = c.source; return s instanceof IDBIndex ? s.objectStore : s; };
     CU.update = function () { const req = IDB.cupd.apply(this, fixArgs(Array.from(arguments))); const s = curStore(this), pk = this.primaryKey, [db, st] = where(s); return ok(req, () => markRec(db, st, pk)); };
     CU.delete = function () { const req = IDB.cdel.apply(this, arguments); const s = curStore(this), pk = this.primaryKey, [db, st] = where(s); return ok(req, () => markRec(db, st, pk)); };
-    FA.open = function (name) { openedDb.add(String(name)); return IDB.open.apply(this, arguments); };
+    // A browser can cut a page's database connection while the page keeps running (iPhone after a while in the background,
+    // a disk error, another tab that needs a new layout). The apps keep the connection they opened at the start, so every
+    // save after that failed without a word. Here each connection is followed: it is opened again by itself, and the app's
+    // own handle goes on working through the new one.
+    const DBP = IDBDatabase.prototype, natTx = DBP.transaction, natClose = DBP.close, conns = new WeakMap();
+    function follow(c, h) {
+      conns.set(h, c);
+      h.addEventListener('close', () => { if (c.h === h) revive(c); });
+      h.addEventListener('versionchange', e => { natClose.call(h); if (c.h === h && e.newVersion !== null) revive(c); });
+    }
+    function revive(c) {
+      if (c.p) return;
+      c.p = true;
+      const again = () => { c.p = false; if (c.n++ < 6) setTimeout(() => revive(c), 400 * 2 ** c.n); };
+      let r; try { r = IDB.open.call(indexedDB, c.name); } catch { return again(); }
+      let gone = false;
+      r.onupgradeneeded = () => { gone = true; try { r.transaction.abort(); } catch { } };   // deleted meanwhile: never leave an empty one behind
+      r.onerror = () => { if (gone) c.p = false; else again(); };
+      r.onsuccess = () => { c.h = r.result; c.p = false; c.n = 0; follow(c, c.h); };
+    }
+    DBP.transaction = function () {
+      const c = conns.get(this);
+      if (!c) return natTx.apply(this, arguments);
+      let t;
+      try { t = natTx.apply(c.h, arguments); } catch (e) { if (e && e.name === 'InvalidStateError') { c.n = 0; revive(c); } throw e; }
+      let told = false;
+      t.addEventListener('error', () => { told = true; });
+      t.addEventListener('abort', () => {
+        const e = t.error; if (!e) return;                // the app (or a reload) aborted it on purpose
+        if (/connection|server lost|closing/i.test(e.message || '')) { c.n = 0; revive(c); }
+        // a full disk only fires 'abort'; many apps listen to 'error' alone and would wait for this save for ever
+        if (!told && typeof t.onerror === 'function' && !t.onabort) { try { t.onerror.call(t, new Event('error')); } catch { } }
+        if (t.mode === 'readwrite' && /Quota|Unknown|Data|Timeout|InvalidState/.test(e.name)) saveFailed(e);
+      });
+      return t;
+    };
+    DBP.close = function () { const c = conns.get(this); if (c && c.h !== this) natClose.call(c.h); return natClose.call(this); };
+    FA.open = function (name) { openedDb.add(String(name)); const req = IDB.open.apply(this, arguments); return ok(req, () => { const h = req.result; if (h && !conns.has(h)) follow({ name: String(name), h, p: false, n: 0 }, h); }); };
     FA.deleteDatabase = function (name) { const req = IDB.drop.apply(this, arguments); return ok(req, () => mark('idbdb|' + E(name))); };
   }
+
+  // ---------- a save that failed is never silent ----------
+  const noticeAt = {};
+  function notice(id, text) {
+    if (window.top !== window || Date.now() - (noticeAt[id] || 0) < 60000) return;
+    noticeAt[id] = Date.now();
+    const show = () => {
+      const old = document.getElementById('amatu-warn'); if (old) old.remove();
+      const d = document.createElement('div'); d.id = 'amatu-warn'; d.setAttribute('role', 'alert');
+      d.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147483602;display:flex;gap:10px;align-items:center;max-width:min(560px,calc(100vw - 32px));box-sizing:border-box;padding:10px 10px 10px 14px;border-radius:12px;background:#7f1d1d;color:#fff;font:500 13px/1.4 -apple-system,system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.35)';
+      const s = document.createElement('span'); s.textContent = text;
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Tutup';
+      b.style.cssText = 'font:inherit;border:0;border-radius:8px;padding:6px 12px;background:#fff;color:#111;cursor:pointer;flex:none'; b.onclick = () => d.remove();
+      d.append(s, b); document.body.appendChild(d);
+    };
+    document.body ? show() : addEventListener('DOMContentLoaded', show, { once: true });
+  }
+  function saveFailed(e) {
+    if (unloading) return;
+    console.warn('[amatu] gagal menyimpan', e);
+    if (e && /quota/i.test((e.name || '') + (e.code || ''))) notice('full', 'Penyimpanan browser di perangkat ini penuh. Perubahan terakhir belum tersimpan. Unduh salinannya, lalu hapus file yang tidak terpakai.');
+    else notice('save', 'Perubahan terakhir gagal disimpan di perangkat ini. Unduh salinannya, lalu muat ulang halaman.');
+  }
+  const must = (k, v) => { if (!jset(k, v)) { const e = new Error('full'); e.code = 'full'; throw e; } };   // bookkeeping that must not get lost
 
   // ---------- IndexedDB helpers (untracked) ----------
   const reqP = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
   async function dbNames() { try { return (await indexedDB.databases()).map(d => d.name).filter(n => n && n !== BDB); } catch { return []; } }
+  // Is this database here? Throws when the browser cannot tell right now: 'cannot look' must never be taken for 'deleted'.
+  async function hasDb(name) {
+    if (indexedDB.databases) return (await indexedDB.databases()).some(d => d.name === name);
+    return new Promise((res, rej) => {                   // older Firefox has no list: look without creating
+      let gone = false; const r = IDB.open.call(indexedDB, name);
+      r.onupgradeneeded = () => { gone = true; r.transaction.abort(); };
+      r.onsuccess = () => { r.result.close(); res(true); };
+      r.onerror = () => gone ? res(false) : rej(r.error);
+    });
+  }
   // Databases named pt-… are this device's own (Notes keeps its copy there, it syncs itself): never sent, never adopted,
   // only dropped with the rest when another account signs in here.
   const syncDbNames = async () => (await dbNames()).filter(n => !/^pt-/.test(n));
@@ -625,6 +698,18 @@
     for (const k of keys) { const r = s.getKey(k); r.onsuccess = () => { if (r.result !== undefined) m.add(k); }; }
     return m;
   }) : Promise.resolve(new Set());
+  // The same for pictures that came in parts ('m:'+sha → list of parts): complete ones only.
+  async function partsOf(hs) { const m = hs.length ? await bget('b', hs.map(h => 'm:' + h)) : new Map(), o = new Map(); for (const [k, v] of m) o.set(k.slice(2), v); return o; }
+  async function bfull(hs) {
+    const have = await bhas(hs), man = await partsOf(hs.filter(h => !have.has(h)));
+    if (man.size) { const ps = await bhas([...new Set([...man.values()].flat())]); for (const [h, l] of man) if (l.every(p => ps.has(p))) have.add(h); }
+    return have;
+  }
+  async function bfetch(hs) {
+    const got = await bget('b', hs), man = await partsOf(hs.filter(h => !got.has(h)));
+    for (const [h, l] of man) { const ps = await bget('b', l); if (l.every(p => ps.has(p))) got.set(h, l.map(p => ps.get(p)).join('')); }
+    return got;
+  }
   async function sha(str) {
     const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str)));
     let h = ''; for (const b of d) h += (b < 16 ? '0' : '') + b.toString(16);
@@ -633,15 +718,19 @@
   // Takes the pictures out of a record (its JSON / text), found: Map sha → picture. The record keeps a marker for each.
   async function split(s, found) {
     if (s.length < SPLIT_MIN) return s;
-    const re = new RegExp(BLOB_RE.source, 'g');
+    const re = new RegExp(BLOB_AT.source, 'g');
     let out = '', at = 0, m;
     while ((m = re.exec(s))) {
-      const q = m[0][0] === '"', body = q ? m[0].slice(1, -1) : m[0];
-      if (body.length < BLOB_MIN) continue;
-      const h = await sha(body);
+      const q = m[0][0] === '"', from = m.index + m[0].length;
+      let e = from; while (B64[s.charCodeAt(e)]) e++;       // a plain loop: one pattern over a 20 MB file overflows the browser's matcher
+      const n = e - from;
+      if (n < BLOB_MIN) { if (e > from) re.lastIndex = e; continue; }
+      for (let p = 0; p < 2 && s[e] === '='; p++) e++;
+      if (q && s[e] !== '"') { re.lastIndex = e; continue; }
+      const body = q ? s.slice(from, e) : s.slice(m.index, e), h = await sha(body);
       found.set(h, body);
-      out += s.slice(at, m.index) + (q ? '"' : '') + BTOK + h + BTOK_END + (q ? '"' : '');
-      at = m.index + m[0].length;
+      out += s.slice(at, q ? from : m.index) + BTOK + h + BTOK_END;
+      at = re.lastIndex = e;
     }
     return at ? out + s.slice(at) : s;
   }
@@ -652,13 +741,14 @@
     let changed = false, got = 0;
     try {
       const lost = new Set(healWant());                 // pictures this device sent itself and lost are taken back too
-      const pics = rows.filter(r => r.k.startsWith('blob|') && !r.d && r.v != null && (r.o !== DEV || r.fill || lost.has(r.k.slice(5))));
-      if (pics.length) { await bput('b', pics.map(r => [r.k.slice(5), r.v])); got = pics.length; }
-      const work = rows.filter(r => !r.k.startsWith('blob|'));
+      const isPic = k => k.startsWith('blob|') || k.startsWith('blobm|');
+      const pics = rows.filter(r => isPic(r.k) && !r.d && r.v != null && (r.o !== DEV || r.fill || lost.has(r.k.slice(r.k.indexOf('|') + 1))));
+      if (pics.length) { await bput('b', pics.map(r => r.k[4] === 'm' ? ['m:' + r.k.slice(6), JSON.parse(r.v)] : [r.k.slice(5), r.v])); got = pics.length; }
+      const work = rows.filter(r => !isPic(r.k));
       for (const r of work) if (hold[r.k]) { delete hold[r.k]; dropHold.push(r.k); changed = true; }   // a newer state replaces the waiting one
       const waitK = Object.keys(hold);
       if (pics.length && waitK.length) {
-        const have = await bhas([...new Set(waitK.flatMap(k => hold[k]))]);
+        const have = await bfull([...new Set(waitK.flatMap(k => hold[k]))]);
         const free = waitK.filter(k => hold[k].every(h => have.has(h)));
         if (free.length) {
           const got = await bget('hold', free);
@@ -670,7 +760,7 @@
       for (const r of work) {
         if ((r.o === DEV && !r.fill) || r.d || typeof r.v !== 'string' || r.v.indexOf(BTOK) < 0) { out.push(r); continue; }
         const hs = [...new Set([...r.v.matchAll(BTOK_RE)].map(m => m[1]))];
-        const got = await bget('b', hs);
+        const got = await bfetch(hs);
         if (hs.every(h => got.has(h))) out.push(Object.assign({}, r, { v: r.v.replace(BTOK_RE, (_, h) => got.get(h)) }));
         else { hold[r.k] = hs; toHold.push([r.k, r]); changed = true; }
       }
@@ -680,7 +770,7 @@
       console.warn('[amatu] gambar', e);
       throw e;                                         // the read is repeated later, nothing is skipped
     }
-    if (changed) jset('pt.hold', hold);
+    if (changed) must('pt.hold', hold);
     if (got && healWant().length) healSoon(500);   // pictures a stored record was missing are here now
     return out;
   }
@@ -733,7 +823,7 @@
             r.onerror = () => rej(r.error);
           });
           if (!hits.length) continue;
-          const pics = await bget('b', [...new Set(hits.flatMap(x => [...x.hs]))]);
+          const pics = await bfetch([...new Set(hits.flatMap(x => [...x.hs]))]);
           for (const [h, b] of pics) healPics.set(h, b);
           for (const x of hits) for (const h of x.hs) if (!pics.has(h)) want.add(h);
           if (!pics.size) continue;
@@ -759,7 +849,7 @@
     for (const k of lsKeys()) {                                 // localStorage values keep the JSON form of the marker
       if (local(k)) continue;
       const v = lget(k); if (!v || v.indexOf(BTOK) < 0) continue;
-      const hs = [...new Set([...v.matchAll(BTOK_RE)].map(m => m[1]))], pics = await bget('b', hs);
+      const hs = [...new Set([...v.matchAll(BTOK_RE)].map(m => m[1]))], pics = await bfetch(hs);
       hs.forEach(h => { if (!pics.has(h)) want.add(h); });
       if (!pics.size) continue;
       const nv = v.replace(BTOK_RE, (m, h) => pics.has(h) ? pics.get(h) : m);
@@ -791,6 +881,7 @@
     flushing = doFlush().then(r => { flushFails = 0; return r; }, e => {
       flushFails++;
       dirtySave();
+      if (/^quota/.test((e && e.code) || '')) notice('cloud', 'Penyimpanan cloud akun penuh. Perubahan tersimpan di perangkat ini saja sampai ada ruang lagi.');
       retryT = setTimeout(flushNow, Math.min(60000, 2000 * 2 ** (flushFails - 1)));
       throw e;
     }).finally(() => {
@@ -806,14 +897,17 @@
     const rows = [], big = jget('pt.big', {});
     const dbs = {};
     const getDb = async name => {
-      if (!(name in dbs)) dbs[name] = (await dbNames()).includes(name) ? await openDb(name).catch(() => null) : null;
+      if (!(name in dbs)) dbs[name] = (await hasDb(name)) ? await openDb(name) : null;   // null = really not there; a database that cannot be opened throws
       return dbs[name];
     };
     const remoteKeys = async prefix => new Set(await rpc('amt_keys', { p_token: t, p_prefix: prefix }));
     const addVal = (k, s) => { if (!pendFirst(k)) rows.push({ k, v: s }); };
     const stores = new Set(keys.filter(k => k.startsWith('idbs|')).map(k => k.slice(5)));
+    // Keys that could not be read now (database busy, connection lost, unreadable file) stay on the list and are tried again;
+    // the others go up. Until 2026-12-18 a database that failed to open counted as deleted, and the delete went to the account.
+    const stuck = new Set();
     try {
-      for (const k of keys) {
+      for (const k of keys) try {
         if (k === 'lsall') {
           const have = new Set();
           for (const lk of lsKeys()) if (!noSync(lk)) { have.add('ls:' + lk); addVal('ls:' + lk, lget(lk) || ''); }
@@ -824,7 +918,7 @@
           v == null ? rows.push({ k, d: true }) : addVal(k, v);
         } else if (k.startsWith('idbschema|')) {
           const db = await getDb(D(k.slice(10)));
-          db ? rows.push({ k, v: JSON.stringify(schemaOf(db)) }) : rows.push({ k, d: true });
+          if (db) rows.push({ k, v: JSON.stringify(schemaOf(db)) });      // not there: only deleteDatabase (idbdb|) deletes in the account
         } else if (k.startsWith('idbdb|')) {
           const name = D(k.slice(6));
           if (await getDb(name)) continue;          // re-created since
@@ -833,21 +927,21 @@
         } else if (k.startsWith('idbs|')) {
           const [dbn, stn] = k.slice(5).split('|').map(D);
           const db = await getDb(dbn), have = new Set();
-          if (db && db.objectStoreNames.contains(stn)) {
-            for (const r of await storeRows(db, stn)) { const rk = idbK(dbn, stn, r.key); have.add(rk); addVal(rk, JSON.stringify(await enc(r.value))); }
-          }
+          if (!db || !db.objectStoreNames.contains(stn)) continue;
+          for (const r of await storeRows(db, stn)) { const rk = idbK(dbn, stn, r.key); have.add(rk); addVal(rk, JSON.stringify(await enc(r.value))); }
           for (const rk of await remoteKeys('idb|' + E(dbn) + '|' + E(stn) + '|')) if (!have.has(rk) && !pendFirst(rk)) rows.push({ k: rk, d: true });
         } else if (k.startsWith('idb|')) {
           const p = k.split('|'), dbn = D(p[1]), stn = D(p[2]);
           if (stores.has(p[1] + '|' + p[2])) continue;
           const db = await getDb(dbn);
-          let v;
-          if (db && db.objectStoreNames.contains(stn)) {
-            const key = dec(JSON.parse(p.slice(3).join('|')));
-            v = await reqP(db.transaction(stn, 'readonly').objectStore(stn).get(key));
-          }
+          if (!db || !db.objectStoreNames.contains(stn)) continue;
+          const key = dec(JSON.parse(p.slice(3).join('|')));
+          const v = await reqP(db.transaction(stn, 'readonly').objectStore(stn).get(key));
           v === undefined ? rows.push({ k, d: true }) : addVal(k, JSON.stringify(await enc(v)));
         }
+      } catch (e) {
+        if (e && e.code === 'auth') throw e;
+        stuck.add(k); console.warn('[amatu] belum terbaca, dicoba lagi', k, e);
       }
     } finally {
       for (const n in dbs) if (dbs[n]) dbs[n].close();
@@ -858,32 +952,50 @@
       if (r.v == null) { send.push(r); continue; }
       const found = new Map();
       r.v = await split(r.v, found);
-      if (r.v.length > MAX_ROW || [...found.values()].some(b => b.length > MAX_ROW)) { big[r.k] = r.v.length; continue; }
+      if (r.v.length > MAX_ROW || [...found.values()].some(b => b.length > PIC_MAX)) {
+        if (!big[r.k]) notice('big', 'Satu file terlalu besar untuk disimpan ke cloud. File itu tersimpan di perangkat ini saja.');
+        big[r.k] = r.v.length; continue;
+      }
       delete big[r.k];
       for (const [h, b] of found) pics.set(h, b);
       send.push(r);
     }
     jset('pt.big', big);
-    let have = new Set(); try { have = await bhas([...pics.keys()]); } catch { }
-    const up = [...pics].filter(([h]) => !have.has(h)).map(([h, b]) => ({ k: 'blob|' + h, v: b }));
+    let have = new Set(); try { have = await bfull([...pics.keys()]); } catch { }
+    const up = [];
+    for (const [h, b] of pics) {
+      if (have.has(h)) continue;
+      if (b.length <= MAX_ROW) { up.push({ k: 'blob|' + h, v: b }); continue; }
+      const l = []; for (let a = 0; a < b.length; a += PART) { const v = b.slice(a, a + PART), ph = await sha(v); l.push(ph); up.push({ k: 'blob|' + ph, v }); }
+      let got = new Set(); try { got = await bhas(l); } catch { }      // parts an interrupted upload has sent already
+      for (let j = up.length - 1; j >= 0; j--) if (got.has(up[j].k.slice(5))) up.splice(j, 1);
+      up.push({ k: 'blobm|' + h, v: JSON.stringify(l) });
+    }
     const all = up.concat(send);                     // pictures first: a record never arrives before its pictures
     let i = 0, pushed = 0;
     while (i < all.length) {
       const part = []; let size = 0;
-      while (i < all.length && (!part.length || size + (all[i].v || '').length < BATCH)) { size += (all[i].v || '').length + all[i].k.length; part.push(all[i++]); }
+      while (i < all.length && part.length < BATCH_ROWS && (!part.length || size + (all[i].v || '').length < BATCH)) { size += (all[i].v || '').length + all[i].k.length; part.push(all[i++]); }
       const before = cur();
       const r = await drive('push', { t, rows: part, after: before, dev: DEV, app: APP });
       if (r && !r.gap && cur() === before && r.last) setCur(r.last);
       pushed += part.length;
-      const sent = part.filter(x => x.k.startsWith('blob|')).map(x => [x.k.slice(5), x.v]);
+      const sent = part.filter(x => x.k.startsWith('blob|')).map(x => [x.k.slice(5), x.v])
+        .concat(part.filter(x => x.k.startsWith('blobm|')).map(x => ['m:' + x.k.slice(6), JSON.parse(x.v)]));
       if (sent.length) await bput('b', sent).catch(() => { });
       const hold = jget('pt.hold', {}), mine = part.filter(x => hold[x.k]).map(x => x.k);   // this device's newer state wins over a record still waiting for pictures
       if (mine.length) { mine.forEach(k => delete hold[k]); jset('pt.hold', hold); await bdel('hold', mine).catch(() => { }); }
     }
-    for (const k of keys) if (dirty[k] === snap[k]) delete dirty[k];
+    // this device's newer state is in the account: an older one still waiting to be downloaded must not come back over it
+    const pend = jget('pt.pend', {}), redo = jget('pt.redo', {}); let dp = 0, dr = 0;
+    for (const r of send) { if (pend[r.k] && !pend[r.k].f) { delete pend[r.k]; dp++; } if (redo[r.k]) { delete redo[r.k]; dr++; } }
+    if (dp) jset('pt.pend', pend);
+    if (dr) jset('pt.redo', redo);
+    for (const k of keys) if (dirty[k] === snap[k] && !stuck.has(k)) delete dirty[k];
     dirtySave();
-    lset('pt.synced', String(Date.now()));
     if (pushed) { rtSend(); bc && bc.postMessage({ t: 'pushed' }); }
+    if (stuck.size) { const e = new Error('idb'); e.code = 'idb'; throw e; }      // flush() tries these again by itself
+    lset('pt.synced', String(Date.now()));
     return { pushed };
   }
 
@@ -914,9 +1026,13 @@
           if (!dirtyNow[x.k]) pend[x.k] = first ? { g: x.g, s: x.s, n: x.n || 0, a: x.a || '', f: 1 } : { g: x.g, s: x.s, n: x.n || 0, a: x.a || '' }; }
         else if (x.d || x.o === DEV || x.v != null) now.push(x);
       }
-      jset('pt.pend', pend);
-      changed += await apply(now, keys);
+      must('pt.pend', pend);                             // not written down (storage full): stop here, the cursor stays in front of these rows
+      const bad = new Set();
+      changed += await apply(now, keys, bad);
       if (g !== gen) return { changed: 0 };
+      const redo = jget('pt.redo', {}), had = Object.keys(redo).length;
+      for (const x of rows) bad.has(x.k) ? redo[x.k] = x.s : delete redo[x.k];
+      if (bad.size || had) { must('pt.redo', redo); redoSoon(); }
       if (r.last > cur()) setCur(r.last);
       more = !!r.more;
     }
@@ -925,6 +1041,41 @@
     told(keys);
     drain();
     return { changed, keys: [...keys] };
+  }
+  // Rows this device could not store when they came (database busy, storage full). Before, they were simply skipped, and the
+  // next edit here sent the old state back over them. They are read from the account again until they are in.
+  let redoT = 0, redoFails = 0, redoing = false;
+  function redoSoon() {
+    clearTimeout(redoT);
+    if (Object.keys(jget('pt.redo', {})).length) redoT = setTimeout(() => doRedo().then(() => { redoFails = 0; redoSoon(); }, e => { redoFails++; console.warn('[amatu] dicoba lagi nanti', e); redoSoon(); }), Math.min(300000, 2000 * 2 ** redoFails));
+    else redoFails = 0;
+  }
+  async function doRedo() {
+    const t = tok(), want = jget('pt.redo', {}), ks = Object.keys(want);
+    if (redoing || !t || !tracking() || fresh() || !ks.length) return;
+    redoing = true;
+    try {
+      const g = gen, keys = new Set(), bad = new Set(), done = new Set(), found = [];
+      let after = Math.min(...ks.map(k => want[k])) - 1, guard = 0;
+      while (guard++ < 500) {
+        const r = await rpc('amt_pull3', { p_token: t, p_after: after });
+        if (g !== gen) return;
+        for (const x of r.rows || []) if (want[x.k]) found.push(x);
+        if (!r.more || !(r.last > after)) break;
+        after = r.last;
+      }
+      const pend = jget('pt.pend', {}), now = []; let queued = 0;
+      for (const x of found) if (x.g && !x.d) { if (!dirtyAll()[x.k]) { pend[x.k] = { g: x.g, s: x.s, n: x.n || 0, a: x.a || '' }; queued++; } } else now.push(x);
+      if (queued) must('pt.pend', pend);
+      await apply(now, keys, bad);
+      if (g !== gen) return;
+      for (const k of ks) if (!bad.has(k)) done.add(k);
+      const left = jget('pt.redo', {}); for (const k of done) if (left[k] === want[k]) delete left[k];
+      must('pt.redo', left);
+      told(keys);
+      if (queued) drain();
+      if (bad.size) { const e = new Error('store'); e.code = 'store'; throw e; }
+    } finally { redoing = false; }
   }
   function told(keys) {
     if (!keys.size) return;
@@ -962,7 +1113,7 @@
   // Downloads the waiting rows that match, two requests at a time, the smallest first and history last.
   async function fetchPend(match, onStep) {
     const t = tok(), g = gen, busyK = new Set(), tried = new Set();
-    let stop = null;
+    let stop = null, unstored = 0;
     const take = () => {
       const p = jget('pt.pend', {});
       const list = Object.keys(p).filter(k => !busyK.has(k) && !tried.has(k) && match(k, p[k])).map(k => ({ k, ...p[k] }));
@@ -982,7 +1133,7 @@
           const got = await drive('get', { t, ids: part.map(x => x.g) });
           dlLimit = Math.min(3000000, dlLimit * 2);
           if (g !== gen) return;
-          await keep(part, got.v || {}, g);
+          unstored += await keep(part, got.v || {}, g) || 0;
           onStep && onStep();
         } catch (e) {
           if (e && e.timeout) dlLimit = Math.max(200000, dlLimit / 2);   // too slow for this much at once
@@ -993,6 +1144,7 @@
     };
     await Promise.all([worker(), worker()]);
     if (stop) throw stop;
+    if (unstored) { const e = new Error('store'); e.code = 'store'; throw e; }   // still waiting, downloaded again later
   }
   async function keep(part, vals, g) {
     const p = jget('pt.pend', {}), tries = jget('pt.miss', {}), loud = [], quiet = [];
@@ -1008,13 +1160,14 @@
       (later(x.k) ? quiet : loud).push({ k: x.k, v, s: x.s });
     }
     jset('pt.pend', p); jset('pt.miss', tries);
-    const keys = new Set();
-    await apply(loud, keys); await apply(quiet, null);
-    if (g !== gen) return;
+    const keys = new Set(), bad = new Set();
+    await apply(loud, keys, bad); await apply(quiet, null, bad);
+    if (g !== gen) return 0;
     const q = jget('pt.pend', {});                       // removed only now: a reload in between repeats the download instead of losing it
-    for (const x of part) if (q[x.k] && q[x.k].g === x.g && (loud.some(r => r.k === x.k) || quiet.some(r => r.k === x.k))) delete q[x.k];
+    for (const x of part) if (q[x.k] && q[x.k].g === x.g && (loud.some(r => r.k === x.k) || quiet.some(r => r.k === x.k)) && !bad.has(x.k)) delete q[x.k];
     jset('pt.pend', q);
     told(keys);
+    return bad.size;
   }
   // Background download. Several tabs share one lease, so only one of them does it (a frozen tab's lease simply runs out).
   const wanted = () => { const w = +(lget('pt.want') || 0); return !!w && Date.now() - w < 15000; };   // someone is waiting for an app: all the line is theirs
@@ -1026,7 +1179,7 @@
     const lease = () => jset('pt.drainer', { id: me, at: Date.now() });
     lease(); const li = setInterval(lease, 5000);
     draining = fetchPend(() => !wanted()).then(() => { drainFails = 0; }, e => {
-      drainFails++; drainAt = Date.now() + Math.min(60000, 2000 * 2 ** (drainFails - 1));
+      drainFails++; drainAt = Date.now() + Math.min(e && e.code === 'store' ? 600000 : 60000, 2000 * 2 ** (drainFails - 1));
       console.warn('[amatu] unduh', e);
     }).finally(() => {
       clearInterval(li); ldel('pt.drainer'); draining = null;
@@ -1051,7 +1204,7 @@
       if (g === gen && !ready(app)) { const e = new Error('net'); e.code = 'net'; throw e; }
     } finally { clearInterval(bt); ldel('pt.want'); }
   }
-  async function apply(rows, keys) {
+  async function apply(rows, keys, bad = new Set()) {     // bad: keys that could not be stored here now
     let n = 0;
     rows = await unblob(rows);
     const schemas = jget('pt.schemas', {}), byDb = {}, dirtyNow = dirtyAll();
@@ -1062,10 +1215,10 @@
         if (lsAll || dirtyNow[r.k]) continue;
         const k = r.k.slice(3), before = lget(k);
         if (r.d) { if (before != null) { ldel(k); n++; keys && keys.add(r.k); } }
-        else if (before !== r.v) { if (lset(k, r.v)) { n++; keys && keys.add(r.k); } else console.warn('[amatu] penyimpanan browser penuh, tidak bisa menyimpan', k); }
+        else if (before !== r.v) { if (lset(k, r.v)) { n++; keys && keys.add(r.k); } else { bad.add(r.k); notice('full', 'Penyimpanan browser di perangkat ini penuh. Sebagian data dari akun belum bisa dimuat. Hapus file yang tidak terpakai.'); } }
       } else if (r.k.startsWith('idbschema|')) {
         const name = D(r.k.slice(10));
-        if (r.d) delete schemas[name]; else schemas[name] = JSON.parse(r.v);
+        try { if (r.d) delete schemas[name]; else schemas[name] = JSON.parse(r.v); } catch (e) { console.warn('[amatu] susunan rusak', r.k, e); }
       } else if (r.k.startsWith('idb|')) {
         const p = r.k.split('|');
         if (dirtyNow[r.k] || dirtyNow['idbs|' + p[1] + '|' + p[2]]) continue;
@@ -1073,33 +1226,40 @@
         catch (e) { console.warn('[amatu] kunci rusak', r.k, e); }   // one bad row must not hold up the others
       }
     }
-    jset('pt.schemas', schemas);
+    if (rows.length) must('pt.schemas', schemas);
     for (const name in byDb) {
-      const db = await ensureDb(name, schemas[name]);
-      if (!db) continue;
+      const db = await ensureDb(name, schemas[name]).catch(() => null);
+      if (!db) { for (const x of byDb[name]) if (!x.r.d) bad.add(x.r.k); continue; }
       try {
         const sts = [...new Set(byDb[name].map(x => x.st))].filter(s => db.objectStoreNames.contains(s));
         if (!sts.length) continue;
-        await new Promise((res, rej) => {
+        const write = list => new Promise((res, rej) => {
           const tx = db.transaction(sts, 'readwrite');
-          for (const x of byDb[name]) {
-            if (!sts.includes(x.st)) continue;
+          for (const x of list) {
             const s = tx.objectStore(x.st);
             try {
               if (x.r.d) IDB.del.call(s, x.key);
               else { const v = dec(JSON.parse(x.r.v)); s.keyPath != null ? IDB.put.call(s, v) : IDB.put.call(s, v, x.key); }
-              n++; keys && keys.add('db:' + name);
             } catch (e) { console.warn('[amatu] baris rusak', x.r.k, e); }
           }
-          tx.oncomplete = res; tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error);
+          tx.oncomplete = () => { n += list.length; keys && keys.add('db:' + name); res(); }; tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error);
         });
-      } catch (e) { console.warn('[amatu] apply', name, e); }
+        const list = byDb[name].filter(x => sts.includes(x.st));
+        try { await write(list); }
+        catch (e) {                                        // one by one: a record that does not fit must not keep the others out
+          console.warn('[amatu] apply', name, e);
+          for (const x of list) try { await write([x]); } catch (e2) {
+            bad.add(x.r.k);
+            if (e2 && e2.name === 'QuotaExceededError') notice('full', 'Penyimpanan browser di perangkat ini penuh. Sebagian data dari akun belum bisa dimuat. Hapus file yang tidak terpakai.');
+          }
+        }
+      } catch (e) { console.warn('[amatu] apply', name, e); for (const x of byDb[name]) bad.add(x.r.k); }
       finally { db.close(); }
     }
     return n;
   }
   async function ensureDb(name, sc) {
-    const exists = (await dbNames()).includes(name);
+    const exists = await hasDb(name);
     if (!exists && !sc) return null;
     const create = (db) => {
       for (const s of (sc && sc.st) || []) {
@@ -1127,15 +1287,16 @@
     for (const k of keys) {
       if (k.startsWith('ls:')) { if (lget(k.slice(3)) != null) have.add(k); }
       else if (k.startsWith('idbschema|')) { let n = null; try { n = D(k.slice(10)); } catch { } if (n == null || schemas[n]) have.add(k); }
-      else if (k.startsWith('blob|')) blobs.push(k);
+      else if (k.startsWith('blob|') || k.startsWith('blobm|')) blobs.push(k);
       else if (k.startsWith('idb|')) { const p = k.split('|'), sk = p[1] + '|' + p[2]; (byStore[sk] = byStore[sk] || []).push(k); }
       else have.add(k);                                  // a kind this pass does not know: leave it alone
     }
-    if (blobs.length) { const got = await bhas(blobs.map(k => k.slice(5))); for (const k of blobs) if (got.has(k.slice(5))) have.add(k); }
-    const names = await dbNames();
+    const bk = k => k[4] === 'm' ? 'm:' + k.slice(6) : k.slice(5);
+    if (blobs.length) { const got = await bhas(blobs.map(bk)); for (const k of blobs) if (got.has(bk(k))) have.add(k); }
     for (const sk in byStore) {
       let dbn, stn; try { [dbn, stn] = sk.split('|').map(D); } catch { byStore[sk].forEach(k => have.add(k)); continue; }
-      if (!names.includes(dbn)) continue;                // the whole database is gone: all of it is missing
+      let here = true; try { here = await hasDb(dbn); } catch { byStore[sk].forEach(k => have.add(k)); continue; }
+      if (!here) continue;                               // the whole database is gone: all of it is missing
       const db = await openDb(dbn).catch(() => null);
       if (!db) { byStore[sk].forEach(k => have.add(k)); continue; }   // cannot look: touch nothing
       try {
@@ -1175,7 +1336,7 @@
     }
     if (g !== gen) return { filled: 0 };
     if (queued) jset('pt.pend', pend);
-    now.sort((a, b) => (a.k.startsWith('blob|') ? 0 : a.k.startsWith('idbschema|') ? 1 : 2) - (b.k.startsWith('blob|') ? 0 : b.k.startsWith('idbschema|') ? 1 : 2));
+    now.sort((a, b) => (a.k.startsWith('blob') ? 0 : a.k.startsWith('idbschema|') ? 1 : 2) - (b.k.startsWith('blob') ? 0 : b.k.startsWith('idbschema|') ? 1 : 2));
     const keys = new Set();
     const filled = await apply(now, keys);               // 3. put them back (pictures and layouts first)
     if (g !== gen) return { filled: 0 };
@@ -1200,14 +1361,14 @@
     const schemas = jget('pt.schemas', {}), names = await dbNames();
     const gone = Object.keys(schemas).some(n => !/^pt-/.test(n) && !names.includes(n));
     const daily = Date.now() - +(lget('pt.fillAt') || 0) > 86400000;
-    if (gone || daily || lget('pt.ownv') !== '1') { lset('pt.ownv', '1'); repair().catch(e => console.warn('[amatu] pemulihan', e)); }
+    if (gone || daily || lget('pt.ownv') !== '2') { lset('pt.ownv', '2'); repair().catch(e => console.warn('[amatu] pemulihan', e)); }
   }
 
   // ---------- account switching ----------
   async function wipe() {
     gen++;
     for (const k of lsKeys()) if (!local(k)) ldel(k);
-    for (const k of ['pt.cur', 'pt.schemas', 'pt.big', 'pt.synced', 'pt.miss', 'pt.pend', 'pt.pendmax', 'pt.fresh', 'pt.want', 'pt.drainer', 'pt.hold', 'pt.fill', 'pt.fillAt', ...dirtyFiles()]) ldel(k);
+    for (const k of ['pt.cur', 'pt.schemas', 'pt.big', 'pt.synced', 'pt.miss', 'pt.pend', 'pt.pendmax', 'pt.fresh', 'pt.want', 'pt.drainer', 'pt.hold', 'pt.redo', 'pt.fill', 'pt.fillAt', ...dirtyFiles()]) ldel(k);
     dirty = {}; dseq = 0;
     renewDev();
     if (bdbP) { try { (await bdbP).close(); } catch { } bdbP = null; }
@@ -1249,6 +1410,20 @@
       if (e && e.code === 'auth') listeners.forEach(f => { try { f('auth'); } catch { } });
     });
     if (first) await Promise.race([done, new Promise(res => setTimeout(res, 2500))]);
+  }
+  // What signing out would delete for good although the account does not have it: changes the self-syncing apps have not sent,
+  // records too big for the cloud, and Resume's voice memos (kept on the device on purpose). → app names
+  async function unsent() {
+    const out = new Set(), names = { planner: 'Planner', calc: 'Kalkulator', english: 'English Course', mandarin: 'Mandarin', notes: 'Notes' };
+    for (const k of lsKeys()) {
+      const m = /^(planner|calc|english|mandarin|notes)\.u\..+\.queue$/.exec(k);
+      try { if (m && JSON.parse(lget(k)).length) out.add(names[m[1]]); else if (/^sakumac\.u\..+\.syncq$/.test(k)) { const b = (JSON.parse(lget(k)) || {}).box; if (b && (b.length || Object.keys(b).length)) out.add('Saku'); } } catch { }
+    }
+    for (const k of Object.keys(jget('pt.big', {}))) { const p = k.split('|'); out.add(p[1] ? 'file besar di ' + D(p[1]).replace(/^amatu-/, '') : k); }
+    const look = async (db, f) => { try { if (await hasDb(db)) { const d = await openDb(db); try { for (const st of d.objectStoreNames) f(st, await storeRows(d, st)); } finally { d.close(); } } } catch { } };
+    await look('pt-notes', (st, rs) => { if (rs.some(r => r.value && Array.isArray(r.value.queue) && r.value.queue.length)) out.add('Notes'); });
+    await look('pt-resume', (st, rs) => { if (rs.length) out.add('rekaman suara Resume'); });
+    return [...out];
   }
   const pending = () => Object.keys(dirtyAll()).length;
   async function leave(opts) {       // sign out: push what is left, then clear this device
@@ -1895,7 +2070,7 @@
 
   window.AMATU = {
     SB_URL, SB_KEY, DEV, APP, rpc, drive, usage: () => rpc('amt_usage', { p_token: tok() }), sess, setSess: s => jset('pt.sess', s), owner, unlocked, touch, lock, enter, leave, flush, pull, ready, prepare, downloads,
-    pending, heal: () => heal(true), synced: () => +(lget('pt.synced') || 0), big: () => jget('pt.big', {}), cur, rtStart, rtStop,
+    pending, unsent, heal: () => heal(true), synced: () => +(lget('pt.synced') || 0), big: () => jget('pt.big', {}), cur, rtStart, rtStop,
     on: f => listeners.push(f), jget, jset, lget, lset, ldel, repair,
     space: () => ({ used: spaceUsed(), cap: CAP, packed: lsKeys().filter(k => isZ(raw.get.call(LS, k))).length, plain: lsKeys().reduce((n, k) => n + k.length + (rget(k) || '').length, 0) }), tidy,
     busyInfo: () => ({ busy: busy(), netBusy, work: Date.now() - workAt, rec: recorders.length, wantReload, input: Date.now() - lastInput, write: Date.now() - lastWrite, typedAfterWrite: lastType > lastWrite, dirty: Object.keys(dirty).length })
@@ -1957,6 +2132,9 @@
   if (tracking()) {
     if (lget('pt.blobv') !== '1') { if (cur() > BLOB_SINCE) setCur(BLOB_SINCE); lset('pt.blobv', '1'); }
     for (const k of Object.keys(jget('pt.big', {}))) mark(k);
+    redoSoon();
+    // ask the browser to keep this site's data when the disk runs low (Firefox would show a question, so not there)
+    try { if (navigator.storage && navigator.storage.persist && !/Firefox\//.test(navigator.userAgent)) navigator.storage.persisted().then(p => p || navigator.storage.persist()).catch(() => { }); } catch { }
   }
   if (!window.AMATU.guest()) {
     // pictures put back where an older page left markers: the databases this page opened, and once per version all of them
