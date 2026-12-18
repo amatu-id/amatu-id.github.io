@@ -101,10 +101,10 @@
     //    inaudible loop (started by the first tap, browsers require one). Portal setting "Tetap berjalan saat layar mati".
     //    Not in Playlist (it plays real music), the Guitar tuner (uses the microphone), Amatu Cut (both) nor
     //    Translator (microphone + spoken translations) nor Resume (microphone),
-    //    nor QRCam (the camera stops with the screen anyway).
+    //    nor QRCam and ColorCam (the camera stops with the screen anyway).
     const ua = navigator.userAgent;
     const phone = /iPhone|iPad|iPod|Android/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    if (!phone || APP === 'playlist' || APP === 'guitars' || APP === 'capcut' || APP === 'translator' || APP === 'resume' || APP === 'qrcam') return;
+    if (!phone || APP === 'playlist' || APP === 'guitars' || APP === 'capcut' || APP === 'translator' || APP === 'resume' || APP === 'qrcam' || APP === 'color') return;
     const jg = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
     const a = new Audio();
     let wav = '', stopped = false, quietUntil = 0;
@@ -167,7 +167,7 @@
   const Z = '\u001bAMTZ', ZMAX = 1 << 18, ZMIN = 2048, CAP = 5242880;
   const ZFROM = Date.parse('2026-12-22T00:00:00+07:00');   // background packing waits until open tabs have this file too
   const ZNO = /^(pt\.|rk\.|erp\.|btcv1\.|amatu\.(portal|playlist))/;
-  const ZOK = /^(sakumac|notes|planner|calc|english|mandarin|exness|tradingview|scalping|xauusd|ajaib|downloader|drone|maps|cv|struk|rumah3d|adocs|aslides|adesign|amatudraw|as|amp|guitars|piano|prime|translator|resume|paparan|pdf|scan|qrcam|sketch|totext|shortlink|fingerprint|enh|bg|collage|amatu\.(games|trace))\.|^(rab-|amatucad-|amatu-sketch:|sn-mem|agent-process-log|scalp-agent-journal|[A-Z0-9]+:(sn-mem|agent-process-log|scalp-agent-journal))/;
+  const ZOK = /^(sakumac|notes|planner|calc|english|mandarin|exness|tradingview|scalping|xauusd|ajaib|downloader|drone|maps|cv|struk|rumah3d|adocs|aslides|adesign|amatudraw|as|amp|guitars|piano|prime|translator|resume|paparan|pdf|scan|qrcam|color|sketch|totext|shortlink|fingerprint|enh|bg|collage|amatu\.(games|trace))\.|^(rab-|amatucad-|amatu-sketch:|sn-mem|agent-process-log|scalp-agent-journal|[A-Z0-9]+:(sn-mem|agent-process-log|scalp-agent-journal))/;
   // Chrome / Firefox count characters, so 15 bits go in one; Safari counts a character above U+00FF double, so 8 bits there.
   const ZUA = navigator.userAgent, ZBITS = /iP(hone|ad|od)/.test(ZUA) || (/Safari\//.test(ZUA) && !/Chrome|Chromium|Android/.test(ZUA)) ? 8 : 15;
   function zip(s, W) {
@@ -1523,7 +1523,7 @@
   // Collage, PDF, Amatu Cut, Scan, ToText and Fingerprint left QUIET 2026-12-03: they read their data once and never
   // showed another device's work (and Collage wrote its old copy back over it). busy() now also waits for running work.
   // docs: merges a change from another device into the open document itself (no reload — that threw you back to page 1)
-  const QUIET = /^(saku|notes|planner|calc|english|mandarin|playlist|games|btcusdt|xauusd|scalping|exness|tradingview|ajaib|translator|paparan|prime|drone|msproject|maps|downloader|background|enhance|shortlink|docs|resume|qrcam)$/;
+  const QUIET = /^(saku|notes|planner|calc|english|mandarin|playlist|games|btcusdt|xauusd|scalping|exness|tradingview|ajaib|translator|paparan|prime|drone|msproject|maps|downloader|background|enhance|shortlink|docs|resume|qrcam|color)$/;
   const ASK = /^(guitars|piano)$/;
   function announce(keys) {
     for (const k of keys) if (k.startsWith('ls:')) {
