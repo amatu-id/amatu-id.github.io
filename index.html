@@ -1093,8 +1093,9 @@ function icon(it, st = '', cls = '') {
     (it.art ? '<img src="' + artSrc(it.id) + '" alt="" draggable="false">' : svg(it.icon)) + '</div>';
 }
 // ---------- shortcuts show the icon of the site they open ----------
-// l.img = { h: key of the address, k: 'app' | 'fill' | 'pad' | 'tiny' | 'none', u: image address, t: when } (synced with P);
-// l.sym = true once the person picks a colour or symbol. Only the host name is sent out, never the full address.
+// l.img = { h: key of the address, k: 'app' | 'fill' | 'pad' | 'tiny' | 'none', u: image address, or the picture itself as data:, t: when,
+// v: 2 = the page of the site was read too } (synced with P); l.sym = true once the person picks a colour or symbol.
+// Only the host name is sent out, never the full address (on github.io also the first folder: each folder there is a site of its own).
 // Well-known sites: App Store id, then the hosts. Subdomains count too, except with "=" (that host only); "host/part" = first part of the path; 0 = not an app.
 const STORE = {};
 `310633997 whatsapp.com wa.me;1386412985 business.whatsapp.com;389801252 instagram.com;284882215 facebook.com fb.com;454638411 messenger.com m.me;514643583 business.facebook.com
@@ -1116,19 +1117,46 @@ function linkInfo(url) {
   for (let x = h; id == null && x.includes('.'); x = x.slice(x.indexOf('.') + 1)) id = STORE[x];
   // names and addresses of a home or office network are never sent out
   const local = !host.includes('.') || /^[\d.]+$/.test(host) || /\.(local|lan|home|internal|intranet|corp|localhost|test|arpa)$/.test(host);
-  return { host: u.host.toLowerCase(), id: id || 0, local, key: (id || 0) + '|' + u.host.toLowerCase() };
+  const p = /\.(github|gitlab)\.io$/.test(host) && /^[\w.~-]{1,100}$/.test(seg) && !/\.html?$/i.test(seg) ? seg : '';
+  return { host: u.host.toLowerCase(), p, id: id || 0, local, key: (id || 0) + '|' + u.host.toLowerCase() + (p ? '/' + p : '') };
 }
-const deadPic = new Set(), picBusy = new Set(), picAgain = new Set();
+const deadPic = new Set(), picBusy = new Set(), picAgain = new Set(), picNew = new Set();
 function linkPic(l) {
   if (l.sym || l.icon && l.icon !== 'link') return null;
   const f = linkInfo(l.url); if (!f) return null;
   if (f.art) return { k: 'art', u: f.art };
-  return l.img && l.img.h === f.key && l.img.u && /^https:\/\//.test(l.img.u) && !deadPic.has(l.img.u) ? { k: /^(app|fill|pad|tiny)$/.test(l.img.k) ? l.img.k : 'pad', u: l.img.u } : null;
+  return l.img && l.img.h === f.key && l.img.u && /^(https:\/\/|data:image\/(png|webp);base64,)/.test(l.img.u) && !deadPic.has(l.img.u) ? { k: /^(app|fill|pad|tiny)$/.test(l.img.k) ? l.img.k : 'pad', u: l.img.u } : null;
 }
 const picSize = src => new Promise(ok => {   // natural width, 0 = no image
   const i = new Image(), end = n => { clearTimeout(t); i.onload = i.onerror = null; ok(n); }, t = setTimeout(() => end(0), 9000);
   i.referrerPolicy = 'no-referrer'; i.onload = () => end(i.naturalWidth); i.onerror = () => end(0); i.src = src;
 });
+// The icon the page itself declares: a link tag, the app manifest, or a picture embedded in the page. The browser may not read another
+// site's page, so our own server (function amatu-icon) does. null = nothing found; throws when the server can't be reached.
+async function sitePic(f) {
+  const s = A.sess(), r = await fetch(A.SB_URL + '/functions/v1/amatu-icon', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t: s && s.t, h: f.host, p: f.p || undefined }), signal: AbortSignal.timeout(25000) });
+  if (!r.ok) throw new Error('icon ' + r.status);
+  let best = null;
+  for (const x of (await r.json()).icons || []) { const p = await bakePic(x.u).catch(() => null); if (p && (!best || p.n > best.n)) best = p; if (best && best.n >= 96) break; }
+  return best && { k: best.k, u: best.u };
+}
+// Redraws an icon at tile size, so it is small enough to keep with the shortcut and shows at once, offline too.
+async function bakePic(src) {
+  if (!/^data:image\//.test(src)) return null;
+  const i = new Image(); i.src = src; await i.decode();
+  const vec = /^data:image\/svg/.test(src), w = i.naturalWidth || 144, h = i.naturalHeight || 144, n = vec ? 144 : Math.max(w, h); if (n < 16) return null;
+  const S = Math.min(144, n), c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }); c.width = c.height = S; g.imageSmoothingQuality = 'high';
+  const draw = z => { const q = S * z / Math.max(w, h); g.drawImage(i, (S - w * q) / 2, (S - h * q) / 2, w * q, h * q); };
+  draw(1);
+  const d = g.getImageData(0, 0, S, S).data, a = (x, y) => d[(Math.round(y * (S - 1)) * S + Math.round(x * (S - 1))) * 4 + 3];
+  let sum = 0, lum = 0; for (let p = 0; p < d.length; p += 4) { const o = d[p + 3]; sum += o; lum += o * (d[p] * .3 + d[p + 1] * .59 + d[p + 2] * .11); }
+  if (sum < 255 * S * S * .01) return null;   // an empty picture
+  const solid = [[.5, 0], [.5, 1], [0, .5], [1, .5], [.25, 0], [.75, 1]].every(([x, y]) => a(x, y) > 240);
+  let k = solid && n >= 96 ? 'fill' : n < 64 ? 'tiny' : 'pad';
+  if (!solid && lum / sum > 225) { g.fillStyle = '#1c1c1e'; g.fillRect(0, 0, S, S); draw(n < 64 ? .5 : .66); k = 'fill'; }   // a white logo would vanish on the white tile
+  let u = c.toDataURL('image/webp', .92); if (!u.startsWith('data:image/webp')) u = c.toDataURL('image/png');
+  return { k, u, n };
+}
 async function findPic(f) {
   if (f.local) return null;
   if (f.id) try {
@@ -1137,12 +1165,14 @@ async function findPic(f) {
   } catch { }
   const touch = 'https://' + f.host + '/apple-touch-icon.png', ico = 'https://' + f.host + '/favicon.ico';
   const fav = 'https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&size=256&url=' + encodeURIComponent('https://' + f.host);
-  const [a, b] = await Promise.all([picSize(touch), picSize(fav)]);
-  if (a >= 100) return { k: 'fill', u: touch };
-  const pad = (n, u) => ({ k: n < 64 ? 'tiny' : 'pad', u });
+  const a = f.p ? 0 : await picSize(touch);   // in a folder of github.io the icon at the top belongs to another site
+  if (a >= 100) return { k: 'fill', u: touch, v: 2 };
+  let v; try { const r = await sitePic(f); v = 2; if (r) return { ...r, v }; } catch { }
+  const b = await picSize(fav);
+  const pad = (n, u) => ({ k: n < 64 ? 'tiny' : 'pad', u, v });
   if (b > 16) return pad(b, fav);   // 16 px = the grey globe Google sends for "no icon"
   if (a >= 32) return pad(a, touch);
-  const c = await picSize(ico); return c >= 16 ? pad(c, ico) : null;
+  const c = await picSize(ico); return c >= 16 ? pad(c, ico) : { k: 'none', v };
 }
 // Looks up the icons that are missing. Old shortcuts get theirs the first time the portal opens; a miss is tried again after a day.
 async function linkIcons() {
@@ -1151,13 +1181,15 @@ async function linkIcons() {
     if (l.sym || l.icon && l.icon !== 'link' || picBusy.has(l.id)) continue;
     const f = linkInfo(l.url); if (!f || f.art || f.local) continue;
     const g = l.img && l.img.h === f.key ? l.img : null, dead = g && deadPic.has(g.u) && !picAgain.has(l.id);
-    if (g && !dead && (g.k === 'app' || g.k !== 'none' && !f.id || Date.now() - g.t < 864e5)) continue;
+    const old = g && !dead && g.v !== 2 && /^(none|pad|tiny)$/.test(g.k) && !picNew.has(l.id);   // found before the page itself was read: look once more
+    if (old) picNew.add(l.id);
+    if (g && !dead && !old && (g.k === 'app' || g.k !== 'none' && !f.id || Date.now() - g.t < 864e5)) continue;
     if (dead) picAgain.add(l.id);
     picBusy.add(l.id);
     let r = null; try { r = await findPic(f); } catch { } finally { picBusy.delete(l.id); }
     const now = (P.links || []).find(x => x.id === l.id), n = now && linkInfo(now.url);   // P may have been replaced by a sync meanwhile
-    if (!A.sess() || !now || now.sym || !n || n.key !== f.key || !r && (!navigator.onLine || g && g.u)) continue;
-    if (r) deadPic.delete(r.u);
+    if (!A.sess() || !now || now.sym || !n || n.key !== f.key || (!r || r.k === 'none') && (!navigator.onLine || g && g.u)) continue;
+    if (r && r.u) deadPic.delete(r.u);
     now.img = Object.assign({ h: f.key, t: Date.now() }, r || { k: 'none' });
     save(); if ($('#grid') && !drag) renderTiles();
     const pv = $('#pv'); if (pv && pv.dataset.id === l.id) pv.innerHTML = icon(items()[l.id], '--ic:64px');
@@ -2470,7 +2502,7 @@ addEventListener('visibilitychange', () => {
 // ---------- this page updates itself ----------
 // The portal stays open for days (pinned tab, Home Screen app) and amatu.js never reloads it, while the app list lives
 // in this file: when it comes back to the front (at most every 5 min) look for a newer version and reload if idle.
-const PORTAL_VER = '2026-12-19-count';
+const PORTAL_VER = '2026-12-19-ikon2';
 let pvAt = Date.now();
 function portalUpdate() {
   if (document.visibilityState !== 'visible' || Date.now() - pvAt < 300000) return;
