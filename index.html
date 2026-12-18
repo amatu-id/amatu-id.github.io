@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Portal AMATU</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230f172a'/%3E%3Cpath d='M18 48 32 14l14 34M23 37h18' fill='none' stroke='%23fbbf24' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-<script src="/amatu.js?v=20261205b"></script>
+<script src="/amatu.js?v=20261218"></script>
 <script>
 (function () {
   var r = document.documentElement;
@@ -2037,6 +2037,7 @@ function settings() {
     '<div class="sec" id="dacc" hidden></div>' +
     (hidden.length ? '<div class="sec"><h3>Disembunyikan</h3><div class="grp">' + hidden.map(id => '<div class="row"><span class="rl">' + icon(m[id], '--ic:30px') + '<span>' + esc(m[id].name) + '</span></span><button class="tbtn" style="font-size:15px" data-show="' + esc(id) + '">Tampilkan</button></div>').join('') + '</div></div>' : '') +
     '<div class="sec"><h3>Sinkronisasi</h3><div class="grp">' + brow('syn', ri('#34c759', 'refresh'), '<span id="syt" class="mut" style="font-size:14px">…</span>', 'Sinkron') + '</div></div>' +
+    '<div class="sec"><h3>Ruang Cepat Perangkat Ini</h3><div class="grp" id="lsp"></div></div>' +
     '<div class="sec"><h3>Penyimpanan Google Drive</h3><div class="grp" id="drv"><div class="dsum soft">Memuat…</div></div></div>' +
     '<div class="sec"><div class="grp"><a class="row" href="' + WA + '" target="_blank" rel="noopener" style="color:inherit;text-decoration:none;padding:8px 14px"><span class="rl"><span class="ri" style="background:#25d366">' + WA_SVG + '</span><span>Hubungi Admin</span></span><span class="chev">' + svg('chev', 2.4) + '</span></a></div></div>' +
     '<div class="sec"><div class="grp"><button class="row red" id="out">Keluar</button></div></div>', el => {
@@ -2060,6 +2061,7 @@ function settings() {
     $('#syn', el).onclick = async () => { $('#syt', el).textContent = 'Menyinkronkan…'; try { await A.flush(); const r = await A.pull(); if (r.changed) refresh(); loadStat(); } catch (e) { toast(errText(e)); } syncText(el); };
     $('#out', el).onclick = logout;
     syncText(el);
+    fastSpace(el);
     driveUsage(el);
     directSettings(el);
   });
@@ -2095,6 +2097,13 @@ function directSettings(el) {
 const fmtN = (x, d) => String(+x.toFixed(d)).replace('.', ',');
 const fmtB = b => b >= 1073741824 ? fmtN(b / 1073741824, 2) + ' GB' : b >= 1048576 ? fmtN(b / 1048576, b >= 104857600 ? 0 : 1) + ' MB' : Math.max(0, Math.round(b / 1024)) + ' KB';
 const dbar = (used, cap) => { const p = cap ? Math.min(100, used / cap * 100) : 0; return '<div class="dbar"><i class="' + (p >= 95 ? 'f' : p >= 80 ? 'w' : '') + '" style="width:' + p.toFixed(1) + '%"></i></div>'; };
+// localStorage of this browser: about 5 MB shared by all apps. amatu.js packs big values by itself when it fills up.
+function fastSpace(el) {
+  const box = $('#lsp', el); if (!box || !A.space) return;
+  const s = A.space(), p = Math.min(100, Math.round(s.used / s.cap * 100));
+  box.innerHTML = '<div class="dsum"><b>' + p + '% terpakai</b>' + dbar(s.used, s.cap) +
+    '<div class="soft" style="margin-top:8px">' + (s.packed ? s.packed + ' data sudah dipadatkan: isi ' + fmtB(s.plain) + ' hanya memakai ' + fmtB(s.used) + '.' : 'Data besar dipadatkan otomatis bila ruang mulai penuh, tanpa mengubah isinya.') + '</div></div>';
+}
 // Drive of the Portal: one 10 GB pool for all apps; per-app rows = share of what is used (everybody / this account).
 async function driveUsage(el) {
   const box = $('#drv', el); if (!box) return;
@@ -2184,7 +2193,7 @@ addEventListener('visibilitychange', () => {
 // ---------- this page updates itself ----------
 // The portal stays open for days (pinned tab, Home Screen app) and amatu.js never reloads it, while the app list lives
 // in this file: when it comes back to the front (at most every 5 min) look for a newer version and reload if idle.
-const PORTAL_VER = '2026-12-16-folder';
+const PORTAL_VER = '2026-12-18-padat';
 let pvAt = Date.now();
 function portalUpdate() {
   if (document.visibilityState !== 'visible' || Date.now() - pvAt < 300000) return;

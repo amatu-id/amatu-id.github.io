@@ -15,7 +15,7 @@
 
   const SB_URL = 'https://ieyqxmzztoxgpvwexbkj.supabase.co';
   const SB_KEY = 'sb_publishable_o-PQxhkJJ8FG4mHYTUqEBw_uXv9n-eG';
-  const VER = '2026-12-12-fill-holes';
+  const VER = '2026-12-18-padat';
   const PORTAL = '/';
   const DRIVE_FN = SB_URL + '/functions/v1/amatu-drive/';
   const MAX_ROW = 25000000;     // bigger records stay on this device only
@@ -154,9 +154,161 @@
     return freed > 0;
   }
   const put = (k, v) => { try { raw.set.call(LS, k, v); return true; } catch { return false; } };
-  const lget = k => { let v = null; try { v = raw.get.call(LS, k); } catch { } return v == null && CK[k] ? ckGet(CK[k]) : v; };
+
+  // ---------- packed values: the 5 MB of localStorage hold several times more ----------
+  // Every app shares one localStorage (5,242,880 characters a site). When it gets full, big values are stored packed
+  // (lossless LZW): getItem, storage events and the sync always give back the plain text, so no app notices. Values are
+  // packed only under pressure: in the background above 60 %, and at once when a write does not fit any more.
+  // Keys of pages that do not load this file (ERP, Rokok, BTCUSDT v1, the Playlist EQ window) are never packed: those
+  // pages read the raw value. A NEW page without amatu.js on this site needs its key prefix in ZNO.
+  const Z = '\u001bAMTZ', ZMAX = 1 << 18, ZMIN = 2048, CAP = 5242880;
+  const ZFROM = Date.parse('2026-12-22T00:00:00+07:00');   // background packing waits until open tabs have this file too
+  const ZNO = /^(pt\.|rk\.|erp\.|btcv1\.|amatu\.(portal|playlist))/;
+  const ZOK = /^(sakumac|notes|planner|calc|english|mandarin|exness|tradingview|scalping|xauusd|ajaib|downloader|drone|maps|cv|struk|rumah3d|adocs|aslides|adesign|amatudraw|as|amp|guitars|piano|prime|translator|resume|paparan|pdf|scan|sketch|totext|shortlink|fingerprint|enh|bg|collage|amatu\.(games|trace))\.|^(rab-|amatucad-|amatu-sketch:|sn-mem|agent-process-log|scalp-agent-journal|[A-Z0-9]+:(sn-mem|agent-process-log|scalp-agent-journal))/;
+  // Chrome / Firefox count characters, so 15 bits go in one; Safari counts a character above U+00FF double, so 8 bits there.
+  const ZUA = navigator.userAgent, ZBITS = /iP(hone|ad|od)/.test(ZUA) || (/Safari\//.test(ZUA) && !/Chrome|Chromium|Android/.test(ZUA)) ? 8 : 15;
+  function zip(s, W) {
+    const n = s.length, map = new Map(), add = W === 15 ? 32 : 0;
+    let buf = new Uint16Array(4096), bl = 0, acc = 0, ab = 0, E = 257, w = -1;
+    const bits = (v, c) => {
+      while (c > 0) {
+        const k = Math.min(W - ab, c);
+        acc |= (v & ((1 << k) - 1)) << ab; v >>>= k; ab += k; c -= k;
+        if (ab === W) { if (bl === buf.length) { const b = new Uint16Array(bl * 2); b.set(buf); buf = b; } buf[bl++] = acc + add; acc = ab = 0; }
+      }
+    };
+    const emit = c => bits(c, 32 - Math.clz32(E - 1));
+    for (let i = 0; i < n; i++) {
+      const c = s.charCodeAt(i);
+      if (c > 255) {                                  // 256 = the next 16 bits are one character as it is
+        if (w >= 0) { emit(w); if (E < ZMAX) E++; w = -1; }
+        emit(256); bits(c, 16);
+      } else if (w < 0) w = c;
+      else {
+        const k = w * 256 + c, h = map.get(k);
+        if (h !== undefined) w = h; else { emit(w); if (E < ZMAX) map.set(k, E++); w = c; }
+      }
+    }
+    if (w >= 0) emit(w);
+    if (ab) bits(0, W - ab);
+    const o = [];
+    for (let i = 0; i < bl; i += 8192) o.push(String.fromCharCode.apply(null, buf.subarray(i, Math.min(bl, i + 8192))));
+    return Z + (W === 15 ? '1' : '2') + n.toString(36) + ':' + o.join('');
+  }
+  const isZ = v => typeof v === 'string' && v.charCodeAt(0) === 27 && v.startsWith(Z);
+  function unzip(z) {
+    const W = z[Z.length] === '1' ? 15 : 8, sub = W === 15 ? 32 : 0, h = z.indexOf(':'), n = parseInt(z.slice(Z.length + 1, h), 36);
+    const dict = [], o = [];
+    let p = h + 1, acc = 0, ab = 0, E = 257, len = 0, prev = '', slot = -1;
+    const read = c => {
+      let v = 0, g = 0;
+      while (g < c) {
+        if (!ab) { if (p >= z.length) throw new Error('packed value cut off'); acc = z.charCodeAt(p++) - sub; ab = W; }
+        const k = Math.min(ab, c - g);
+        v |= (acc & ((1 << k) - 1)) << g; acc >>>= k; ab -= k; g += k;
+      }
+      return v;
+    };
+    while (len < n) {
+      const c = read(32 - Math.clz32(E - 1));
+      let s;
+      if (c === 256) { o.push(String.fromCharCode(read(16))); len++; slot = -1; continue; }
+      if (c < 256) s = String.fromCharCode(c); else if (c === slot) s = prev + prev[0]; else s = dict[c];
+      if (s === undefined) throw new Error('packed value damaged');
+      if (slot >= 0) dict[slot] = prev + s[0];
+      o.push(s); len += s.length; prev = s;
+      slot = E < ZMAX ? E++ : -1;
+    }
+    return o.join('');
+  }
+  const zmemo = new Map();      // last few unpacked values (key → [packed, plain]): apps read the same key again and again
+  function unpack(v, k) {
+    if (!isZ(v)) return v;
+    const m = k != null && zmemo.get(k); if (m && m[0] === v) return m[1];
+    let s; try { s = unzip(v); } catch (e) { console.error('[amatu] nilai padat rusak', k, e); return v; }
+    if (k != null) { zmemo.delete(k); zmemo.set(k, [v, s]); if (zmemo.size > 4) zmemo.delete(zmemo.keys().next().value); }
+    return s;
+  }
+  const rget = k => unpack(raw.get.call(LS, k), k);
+  const lget = k => { let v = null; try { v = rget(k); } catch { } return v == null && CK[k] ? ckGet(CK[k]) : v; };
+  const readLs = new Set(), setAt = new Map();      // keys this page uses · when a key last changed
+  const mayZip = k => !ZNO.test(k) && (ZOK.test(k) || readLs.has(k));
+  const zcost = v => ZBITS === 8 && /[^\u0000-\u00ff]/.test(v) ? v.length * 2 : v.length;
+  function spaceUsed() { let n = 0; try { for (let i = 0; i < LS.length; i++) { const k = LS.key(i); if (k != null) n += k.length + zcost(raw.get.call(LS, k) || ''); } } catch { } return n; }
+  // Packed form of a value, or null when it gains too little (a photo is packed already). Always unpacked again and compared.
+  function zipped(v) { try { const z = zip(v, ZBITS); return zcost(z) < zcost(v) * .85 && unzip(z) === v ? z : null; } catch { return null; } }
+  const znot = new Map();       // values that did not get smaller (key → length): not tried again until they change
+  function zipKey(k) {
+    const v = raw.get.call(LS, k); if (v == null || v.length < ZMIN || isZ(v) || znot.get(k) === v.length) return 0;
+    const z = zipped(v); if (!z) { znot.set(k, v.length); return 0; }
+    if (raw.get.call(LS, k) !== v) return 0;        // another tab wrote it meanwhile
+    return put(k, z) ? zcost(v) - zcost(z) : 0;
+  }
+  function zipList() {
+    const a = [];
+    for (const k of lsKeys()) if (mayZip(k)) { const v = raw.get.call(LS, k); if (v && v.length >= ZMIN && !isZ(v)) a.push([k, v.length]); }
+    return a.sort((x, y) => y[1] - x[1]).map(x => x[0]);
+  }
+  // Nothing fits any more: pack now, biggest values first, until there is comfortable room for `need` characters.
+  function squeeze(need) {
+    let freed = 0;
+    try { for (const k of zipList()) { freed += zipKey(k); if (freed > need + 262144) break; } } catch { }
+    if (freed) console.info('[amatu] penyimpanan browser dipadatkan', freed, 'karakter');
+    return freed > 0;
+  }
+  // Store v under k whatever it takes: drop caches, pack the others, pack this value itself. false = really full.
+  function putHard(k, v) {
+    if (makeRoom() && put(k, v)) return true;
+    if (squeeze(v.length) && put(k, v)) return true;
+    if (v.length >= ZMIN && mayZip(k)) { const z = zipped(v); if (z && put(k, z)) return true; }
+    return false;
+  }
+  // In the background: above 60 % pack one value at a time while the page is idle, down to 45 %. A value written in the last
+  // minute waits (an app that saves every second would be packed every second), unless it gets tight.
+  let zT = 0;
+  function tidySoon(ms) { if (!zT) zT = setTimeout(() => { zT = 0; tidy().catch(() => { }); }, ms); }
+  async function tidy() {
+    if (Date.now() < ZFROM && spaceUsed() < CAP * .85) return;
+    const run = async () => {
+      let u = spaceUsed(); if (u < CAP * .6) return;
+      for (const k of zipList()) {
+        if (u < CAP * .45) break;
+        if (Date.now() - (setAt.get(k) || 0) < (u > CAP * .8 ? 5000 : 60000)) continue;
+        await new Promise(r => window.requestIdleCallback ? requestIdleCallback(r, { timeout: 2000 }) : setTimeout(r, 50));
+        u -= zipKey(k);
+      }
+    };
+    if (navigator.locks) await navigator.locks.request('pt-padat', { ifAvailable: true }, l => l && run()); else await run();
+  }
+  // Other tabs: an event carries the plain text, and a value that was only packed is no change at all.
+  // This is the page's first storage listener, so no app handler runs before it.
+  if (typeof StorageEvent !== 'undefined') {
+    for (const f of ['newValue', 'oldValue']) {
+      const d = Object.getOwnPropertyDescriptor(StorageEvent.prototype, f);
+      if (d && d.get && d.configurable) Object.defineProperty(StorageEvent.prototype, f, { ...d, get() { return unpack(d.get.call(this)); } });
+    }
+    addEventListener('storage', e => {
+      if (e.storageArea !== LS || !e.key) return;
+      if (e.isTrusted && e.newValue != null && e.newValue === e.oldValue) return e.stopImmediatePropagation();
+      setAt.set(e.key, Date.now());
+    }, true);
+  }
+  // Still no room after all that: say it once in a while, an app that swallows the error would lose the change silently.
+  let fullAt = 0;
+  function fullNote(k) {
+    console.error('[amatu] penyimpanan browser benar-benar penuh:', k);
+    if (Date.now() - fullAt < 60000 || !document.body) return;
+    fullAt = Date.now();
+    const d = document.createElement('div');
+    d.id = 'amatu-full'; d.setAttribute('role', 'alert');
+    d.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147483602;max-width:calc(100vw - 32px);width:max-content;box-sizing:border-box;padding:10px 14px;border-radius:12px;background:#b91c1c;color:#fff;font:500 13px/1.4 -apple-system,system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.3);cursor:pointer';
+    d.textContent = 'Ruang cepat di perangkat ini penuh: perubahan terakhir belum tersimpan. Unduh cadangan, lalu hapus data lama yang tidak dipakai.';
+    d.onclick = () => d.remove(); setTimeout(() => d.remove(), 15000);
+    document.body.appendChild(d);
+  }
   function lset(k, v) {
-    if (put(k, v) || (makeRoom() && put(k, v))) { if (CK[k] && ckGet(CK[k]) != null) ckSet(CK[k], null); return true; }
+    v = String(v);
+    if (put(k, v) || putHard(k, v)) { if (CK[k] && ckGet(CK[k]) != null) ckSet(CK[k], null); return true; }
     if (!CK[k]) return false;
     try { raw.del.call(LS, k); } catch { }       // an older value left there would win over the cookie
     ckSet(CK[k], v); console.warn('[amatu] penyimpanan browser penuh:', k, 'disimpan di cookie');
@@ -359,16 +511,19 @@
   }
   function flushNow() { flushBy = 0; clearTimeout(flushT); flush().catch(() => { }); }
   let unloading = false;   // set right before this file reloads the page
-  const readLs = new Set(), openedDb = new Set();   // what this page really uses: only those changes need a reload
-  SP.getItem = function (k) { if (this === LS) readLs.add(String(k)); return raw.get.call(this, k); };
+  const openedDb = new Set();   // what this page really uses: only those changes need a reload
+  SP.getItem = function (k) { if (this === LS) { readLs.add(String(k)); return unpack(raw.get.call(this, k), String(k)); } return raw.get.call(this, k); };
   SP.setItem = function (k, v) {
-    if (unloading && this === LS) return;
-    const same = this === LS && raw.get.call(this, k) === String(v);
-    let r;
-    try { r = raw.set.call(this, k, v); }
-    catch (e) { if (this !== LS || !makeRoom()) throw e; r = raw.set.call(this, k, v); }   // full: drop caches, try once more
-    if (this === LS) { lastWrite = Date.now(); if (!same && !noSync(String(k))) mark('ls:' + k); }
-    return r;
+    if (this !== LS) return raw.set.call(this, k, v);
+    if (unloading) return;
+    k = String(k); v = String(v);
+    const was = raw.get.call(LS, k), same = was != null && unpack(was, k) === v;
+    if (!(same && isZ(was))) {                          // the same text is stored already, packed: leave it
+      try { raw.set.call(LS, k, v); }
+      catch (e) { if (!putHard(k, v)) { fullNote(k); throw e; } }
+    }
+    lastWrite = Date.now();
+    if (!same) { setAt.set(k, lastWrite); if (v.length >= ZMIN) tidySoon(8000); if (!noSync(k)) mark('ls:' + k); }
   };
   SP.removeItem = function (k) { const had = this === LS && raw.get.call(this, k) != null; raw.del.call(this, k); if (had && !noSync(String(k))) mark('ls:' + k); };
   SP.clear = function () {
@@ -602,12 +757,12 @@
     }
     for (const k of lsKeys()) {                                 // localStorage values keep the JSON form of the marker
       if (local(k)) continue;
-      const v = raw.get.call(LS, k); if (!v || v.indexOf(BTOK) < 0) continue;
+      const v = lget(k); if (!v || v.indexOf(BTOK) < 0) continue;
       const hs = [...new Set([...v.matchAll(BTOK_RE)].map(m => m[1]))], pics = await bget('b', hs);
       hs.forEach(h => { if (!pics.has(h)) want.add(h); });
       if (!pics.size) continue;
       const nv = v.replace(BTOK_RE, (m, h) => pics.has(h) ? pics.get(h) : m);
-      try { raw.set.call(LS, k, nv); fixedLs.push(k); fixed++; } catch { }
+      if (put(k, nv) || putHard(k, nv)) { fixedLs.push(k); fixed++; }
     }
     jset('pt.bwant', [...want]);
     if (want.size && Date.now() - (+(lget('pt.bwantAt') || 0)) > 3600000 && tok() && tracking()) {   // read the pictures from the account again
@@ -1741,6 +1896,7 @@
     SB_URL, SB_KEY, DEV, APP, rpc, drive, usage: () => rpc('amt_usage', { p_token: tok() }), sess, setSess: s => jset('pt.sess', s), owner, unlocked, touch, lock, enter, leave, flush, pull, ready, prepare, downloads,
     pending, heal: () => heal(true), synced: () => +(lget('pt.synced') || 0), big: () => jget('pt.big', {}), cur, rtStart, rtStop,
     on: f => listeners.push(f), jget, jset, lget, lset, ldel, repair,
+    space: () => ({ used: spaceUsed(), cap: CAP, packed: lsKeys().filter(k => isZ(raw.get.call(LS, k))).length, plain: lsKeys().reduce((n, k) => n + k.length + (rget(k) || '').length, 0) }), tidy,
     busyInfo: () => ({ busy: busy(), netBusy, work: Date.now() - workAt, rec: recorders.length, wantReload, input: Date.now() - lastInput, write: Date.now() - lastWrite, typedAfterWrite: lastType > lastWrite, dirty: Object.keys(dirty).length })
   };
   // Docs / Sheets / Slides share links (?share=<key>) open for anyone who has the link, without the portal sign-in.
@@ -1810,6 +1966,7 @@
     // whenever a database disappeared, and once a day
     setTimeout(() => { if (tok()) holesSoon().catch(() => { }); }, isPortal ? 4000 : 3000);
   }
+  tidySoon(5000);
   if (!isPortal) {
     if (directGuest) directMode();
     else if (window.AMATU.guest()) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fitInit); else fitInit(); }
