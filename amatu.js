@@ -1100,7 +1100,7 @@
     const m = /^amatu-(.+)$/.exec(n); return m ? m[1] : '';
   };
   // Does this app need this waiting row before it can start? (a row adopted by the portal page carries app 'portal', so its database name decides)
-  const needs = (app, k, r) => r.f && !later(k) && (app === 'portal' ? k === 'ls:amatu.portal' : r.a === app || dbApp(k) === app);
+  const needs = (app, k, r) => r.f && !later(k) && (app === 'portal' ? k === 'ls:amatu.portal' || k === 'ls:amatu.layout' : r.a === app || dbApp(k) === app);
   const blockers = app => { const p = jget('pt.pend', {}); return Object.keys(p).filter(k => needs(app, k, p[k])); };
   const ready = app => !fresh() && !blockers(app).length;
   function downloads() {
