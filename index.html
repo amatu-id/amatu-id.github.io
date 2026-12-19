@@ -585,6 +585,7 @@ const P_ = {
   book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7"/>',
   qrcam: '<path d="M4 8.5V6a2 2 0 0 1 2-2h2.5M15.5 4H18a2 2 0 0 1 2 2v2.5M20 15.5V18a2 2 0 0 1-2 2h-2.5M8.5 20H6a2 2 0 0 1-2-2v-2.5M8 9v6M11 9v6M13.5 9v6M16 9v6"/>',
   browser: '<circle cx="12" cy="12" r="5"/><path d="M16.200 9.200c3-.9 5-.9 5.300.1.500 1.500-3.400 4.100-8.700 5.800s-10 1.900-10.400.4c-.3-1 1.400-2.600 4.200-4"/>',
+  pdfgallery: '<path d="M3 19.500h18M5 19.500v-13h4v13M9 19.500v-15h5v15M15 8l3.400-.8 2.300 12M10.800 8h1.400"/>',
   timestamp: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="4"/><path d="M12 10.800V13l1.500 1"/>',
   count: '<path d="M6 5v14M10 5v14M14 5v14M18 5v14M3 16.500 21 7.500"/>',
   color: '<path d="M11 7.5 16.5 13M13 9.5l3.2-4.4a2.3 2.3 0 0 1 3.4-.3 2.3 2.3 0 0 1-.3 3.4L14.9 11.4M12.2 8.8 5 16v3h3l7.2-7.2"/>',
@@ -880,6 +881,9 @@ const ART = {
     '<g fill="none" stroke-width="15"><path d="M50 21a29 29 0 0 1 25.100 14.500" stroke="#ffc928"/><path d="M75.100 35.500a29 29 0 0 1 0 29" stroke="#ff7a1a"/><path d="M75.100 64.500A29 29 0 0 1 50 79" stroke="#f0324b"/><path d="M50 79a29 29 0 0 1-25.100-14.500" stroke="#8b3fe0"/><path d="M24.900 64.500a29 29 0 0 1 0-29" stroke="#2378f5"/><path d="M24.900 35.500A29 29 0 0 1 50 21" stroke="#22b573"/></g><circle cx="50" cy="50" r="12" fill="#fff"/>',
   shortlink: () => bgG('#7f7dff', '#3a2fc4') +
     '<g transform="rotate(-45 50 50)" fill="none" stroke-width="9.5"><rect x="15" y="37" width="40" height="26" rx="13" stroke="#fff"/><rect x="45" y="37" width="40" height="26" rx="13" stroke="#ffd23f"/><path d="M45 37h4a13 13 0 0 1 6 1.500" stroke="#fff" stroke-linecap="butt"/></g>',
+  pdfgallery: () => bgG('#1f7a54', '#0e3f2b') +
+    '<path d="M17 33h20v39H17z" fill="#f4f7f4"/><path d="M17 33h5v39h-5z" fill="#e0a526"/><path d="M41 23h22v49H41z" fill="#e5483a"/><path d="M41 23h5.500v49H41z" fill="#b22c20"/><path d="m54.800 37 2.300 4.700 5.100.7-3.700 3.600.9 5.100-4.600-2.400-4.600 2.400.9-5.100-3.700-3.600 5.100-.7z" fill="#fff"/>' +
+    '<path d="m68.500 32.500 14.800-2.600 6.800 38.600-14.800 2.600z" fill="#cfe3d7" transform="rotate(4 79 51)"/><rect x="10" y="72" width="80" height="7" rx="2" fill="#dfe9e2"/><path d="M14 79h72v3H14z" fill="#072417" opacity=".5"/>',
   pdf: () => bgG('#ff6b5e', '#c81e1e') +
     '<rect x="25" y="16" width="50" height="68" rx="6" fill="#7f1414" opacity=".3" transform="translate(0 2.5)"/>' +
     '<path d="M31 16h27l17 17v45a6 6 0 0 1-6 6H31a6 6 0 0 1-6-6V22a6 6 0 0 1 6-6z" fill="#fff"/><path d="M58 16l17 17H62a4 4 0 0 1-4-4z" fill="#fecaca"/>' +
@@ -913,7 +917,7 @@ const ART = {
 // colour behind the zoom-open animation (roughly the icon's own background)
 const BASE = { docs: '#2a74ef', spreadsheet: '#1fb04a', resume: '#0b5563', msproject: '#0f7a55', notes: '#fdfdfd', saku: '#141415', sketchup: '#e9475a', autocad: '#2a35a8', drone: '#0b4fa8', maps: '#ece6d8', corel: '#4cba57',
   photoshop: '#132b47', canva: '#b55ae0', calc: '#232325', planner: '#ffffff', btcusdt: '#0b0b0c', xauusd: '#15110a', scalping: '#0f141c', exness: '#141d22', tradingview: '#0f141c', ajaib: '#08141f', rumah3d: '#4aa6fa', rab: '#f7b638', english: '#ff8a20',
-  mandarin: '#2272ec', guitars: '#e5672a', piano: '#202022', prime: '#16171c', struk: '#1aa892', scan: '#1f2937', qrcam: '#ffcb1f', color: '#1b1c1f', count: '#ff6a1a', timestamp: '#15191c', browser: '#0d6b66', totext: '#2563eb', translator: '#5468ff', presentation: '#f58a1f', paparan: '#4b3fd6', sketch: '#f2566a', collage: '#8b5cf6', games: '#7c3aed', downloader: '#e11d48', background: '#1e88ee', enhance: '#f97316', pdf: '#e5322d', playlist: '#15a98c', capcut: '#0ea5c0', shortlink: '#4338ca', fingerprint: '#c23c17', cv: '#1f3a5f', settings: '#b4b4ba' };
+  mandarin: '#2272ec', guitars: '#e5672a', piano: '#202022', prime: '#16171c', struk: '#1aa892', scan: '#1f2937', qrcam: '#ffcb1f', color: '#1b1c1f', count: '#ff6a1a', timestamp: '#15191c', browser: '#0d6b66', totext: '#2563eb', translator: '#5468ff', presentation: '#f58a1f', paparan: '#4b3fd6', sketch: '#f2566a', collage: '#8b5cf6', games: '#7c3aed', downloader: '#e11d48', background: '#1e88ee', enhance: '#f97316', pdf: '#e5322d', pdfgallery: '#14573b', playlist: '#15a98c', capcut: '#0ea5c0', shortlink: '#4338ca', fingerprint: '#c23c17', cv: '#1f3a5f', settings: '#b4b4ba' };
 const artCache = {};
 function artSrc(id) {
   const k = id === 'planner' ? id + new Date().toDateString() : id;
@@ -969,6 +973,7 @@ const APPS = [
   { id: 'enhance', name: 'Enhance HD', icon: 'enhance', c: 9, d: 'Tingkatkan kualitas & resolusi foto hingga 4K/8K dengan AI: detail wajah, alis, rambut, warna' },
   { id: 'capcut', name: 'Amatu Cut', icon: 'capcut', c: 16, d: 'Edit video lengkap: template otomatis, transisi, lagu, teks, keyframe, edit suara, ekspor 4K' },
   { id: 'pdf', name: 'Amatu PDF', icon: 'pdf', c: 4, d: 'Buka, edit, gabung, susun, tanda tangan, watermark, kompres & tingkatkan resolusi PDF' },
+  { id: 'pdfgallery', name: 'PDF Gallery', icon: 'pdfgallery', c: 12, d: 'Rak penyimpanan PDF penting: seret file untuk menyimpan, pratinjau layar penuh, cari sampai isinya, bintang, kategori, tanggal, pilih banyak untuk unduh atau hapus' },
   { id: 'playlist', name: 'Amatu Playlist', icon: 'music', c: 1, d: 'Putar lagu YouTube & Spotify: playlist Pop Indonesia, Pop Jazz, hits, radio, lirik & EQ' },
   { id: 'shortlink', name: 'Shortlink', icon: 'link', c: 2, d: 'Perpendek link apa pun, klik untuk menyalin, dan ubah link jadi QR Code atau barcode' },
   { id: 'fingerprint', name: 'Amatu Fingerprint', icon: 'finger', c: 0, d: 'Telusuri jejak publik: username di 47 situs, email, nomor HP, plat, domain, dan pembaca NIK/KK/SIM/NPWP' },
@@ -983,7 +988,7 @@ const COLORS = [
 ];
 const grad = i => { const c = COLORS[i] || COLORS[14]; return 'linear-gradient(160deg,' + c[0] + ',' + c[1] + ')'; };
 const ICON_CHOICES = ['doc', 'chartpro', 'finger', 'sheet', 'gantt', 'note', 'wallet', 'cube', 'compass', 'pen', 'image', 'palette', 'calc', 'calendar', 'chart', 'house', 'ruler',
-  'receipt', 'star', 'folder', 'globe', 'book', 'lang', 'translate', 'paparan', 'memo', 'guitar', 'piano', 'prime', 'drone', 'camera', 'music', 'bolt', 'grid', 'map', 'heart', 'cart', 'link', 'scan', 'qrcam', 'color', 'count', 'timestamp', 'browser', 'text', 'brush', 'collage', 'game', 'download', 'cutout', 'enhance', 'pdf', 'capcut', 'gold', 'scalp', 'trade', 'radar'];
+  'receipt', 'star', 'folder', 'globe', 'book', 'lang', 'translate', 'paparan', 'memo', 'guitar', 'piano', 'prime', 'drone', 'camera', 'music', 'bolt', 'grid', 'map', 'heart', 'cart', 'link', 'scan', 'qrcam', 'color', 'count', 'timestamp', 'browser', 'text', 'brush', 'collage', 'game', 'download', 'cutout', 'enhance', 'pdf', 'pdfgallery', 'capcut', 'gold', 'scalp', 'trade', 'radar'];
 const WALLS = [['amatu', 'Signature'], ['aurora', 'Aurora'], ['senja', 'Senja'], ['laut', 'Laut'], ['hutan', 'Hutan'], ['grafit', 'Grafit'], ['polos', 'Polos']];
 
 // ---------- per-account portal settings (synced like every other key) ----------
@@ -992,7 +997,7 @@ const DEF = () => ({ v: 1, order: APPS.map(a => a.id).concat('settings'), hidden
 // An account that saved its own layout gets apps released later appended after "Pengaturan" (last page).
 // Apps listed here are placed ONCE next to their neighbour in APPS instead (Prime right after Amatu Piano),
 // with a blue dot before the name until opened (max 21 days). Add each new app here: id: 'release date'.
-const NEW_APPS = { prime: '2026-11-15', drone: '2026-11-15', msproject: '2026-11-18', maps: '2026-11-18', exness: '2026-11-18', fingerprint: '2026-11-24', tradingview: '2026-11-24', ajaib: '2026-12-11', resume: '2026-12-16', qrcam: '2026-12-18', color: '2026-12-18', count: '2026-12-19', browser: '2026-12-19', timestamp: '2026-12-19' };
+const NEW_APPS = { prime: '2026-11-15', drone: '2026-11-15', msproject: '2026-11-18', maps: '2026-11-18', exness: '2026-11-18', fingerprint: '2026-11-24', tradingview: '2026-11-24', ajaib: '2026-12-11', resume: '2026-12-16', qrcam: '2026-12-18', color: '2026-12-18', count: '2026-12-19', browser: '2026-12-19', timestamp: '2026-12-19', pdfgallery: '2026-12-19' };
 function placeNew(p) {
   const ids = APPS.map(a => a.id), now = Date.now();
   p.placed = Array.isArray(p.placed) ? p.placed : []; p.fresh = p.fresh && typeof p.fresh === 'object' ? p.fresh : {};
@@ -1132,7 +1137,7 @@ function ungroup(f) {
   delete P.folders[f]; P.dock = P.dock.filter(x => x !== f); setOrder(top); save(); closeFolder(); renderTiles();
 }
 // name suggested for a new folder, from what is inside (like iOS)
-const KINDS = [['Trading', 'btcusdt xauusd scalping exness tradingview ajaib'], ['Kantor', 'docs spreadsheet presentation msproject paparan resume notes planner pdf cv'],
+const KINDS = [['Trading', 'btcusdt xauusd scalping exness tradingview ajaib'], ['Kantor', 'docs spreadsheet presentation msproject paparan resume notes planner pdf pdfgallery cv'],
   ['Teknik', 'sketchup autocad drone maps rumah3d rab calc'], ['Desain', 'corel photoshop canva sketch collage background enhance'],
   ['Belajar', 'english mandarin translator prime'], ['Musik', 'guitars piano playlist'], ['Hiburan', 'games capcut downloader'],
   ['Keuangan', 'saku struk'], ['Utilitas', 'browser scan timestamp qrcam color count totext shortlink fingerprint settings']];
@@ -2559,7 +2564,7 @@ addEventListener('visibilitychange', () => {
 // ---------- this page updates itself ----------
 // The portal stays open for days (pinned tab, Home Screen app) and amatu.js never reloads it, while the app list lives
 // in this file: when it comes back to the front (at most every 5 min) look for a newer version and reload if idle.
-const PORTAL_VER = '2026-12-19-susunan';
+const PORTAL_VER = '2026-12-19-pdfgallery';
 let pvAt = Date.now();
 function portalUpdate() {
   if (document.visibilityState !== 'visible' || Date.now() - pvAt < 300000) return;

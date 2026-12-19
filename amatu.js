@@ -167,7 +167,7 @@
   const Z = '\u001bAMTZ', ZMAX = 1 << 18, ZMIN = 2048, CAP = 5242880;
   const ZFROM = Date.parse('2026-12-22T00:00:00+07:00');   // background packing waits until open tabs have this file too
   const ZNO = /^(pt\.|rk\.|erp\.|btcv1\.|amatu\.(portal|playlist))/;
-  const ZOK = /^(sakumac|notes|planner|calc|english|mandarin|exness|tradingview|scalping|xauusd|ajaib|downloader|drone|maps|cv|struk|rumah3d|adocs|aslides|adesign|amatudraw|as|amp|guitars|piano|prime|translator|resume|paparan|pdf|scan|qrcam|color|count|timestamp|browser|sketch|totext|shortlink|fingerprint|enh|bg|collage|amatu\.(games|trace))\.|^(rab-|amatucad-|amatu-sketch:|sn-mem|agent-process-log|scalp-agent-journal|[A-Z0-9]+:(sn-mem|agent-process-log|scalp-agent-journal))/;
+  const ZOK = /^(sakumac|notes|planner|calc|english|mandarin|exness|tradingview|scalping|xauusd|ajaib|downloader|drone|maps|cv|struk|rumah3d|adocs|aslides|adesign|amatudraw|as|amp|guitars|piano|prime|translator|resume|paparan|pdf|pdfgallery|scan|qrcam|color|count|timestamp|browser|sketch|totext|shortlink|fingerprint|enh|bg|collage|amatu\.(games|trace))\.|^(rab-|amatucad-|amatu-sketch:|sn-mem|agent-process-log|scalp-agent-journal|[A-Z0-9]+:(sn-mem|agent-process-log|scalp-agent-journal))/;
   // Chrome / Firefox count characters, so 15 bits go in one; Safari counts a character above U+00FF double, so 8 bits there.
   const ZUA = navigator.userAgent, ZBITS = /iP(hone|ad|od)/.test(ZUA) || (/Safari\//.test(ZUA) && !/Chrome|Chromium|Android/.test(ZUA)) ? 8 : 15;
   function zip(s, W) {
@@ -1100,7 +1100,10 @@
     const m = /^amatu-(.+)$/.exec(n); return m ? m[1] : '';
   };
   // Does this app need this waiting row before it can start? (a row adopted by the portal page carries app 'portal', so its database name decides)
-  const needs = (app, k, r) => r.f && !later(k) && (app === 'portal' ? k === 'ls:amatu.portal' || k === 'ls:amatu.layout' : r.a === app || dbApp(k) === app);
+  // PDF Gallery opens with its shelf (names, covers, text); the PDFs themselves keep downloading behind it. Waiting for a
+  // whole library of files on a new device would keep the app shut for minutes.
+  const lazy = (k, r) => (r.a === 'pdfgallery' && /^blobm?\|/.test(k)) || k.startsWith('idb|amatu-pdfgallery|files|');
+  const needs = (app, k, r) => r.f && !later(k) && !(app === 'pdfgallery' && lazy(k, r)) && (app === 'portal' ? k === 'ls:amatu.portal' || k === 'ls:amatu.layout' : r.a === app || dbApp(k) === app);
   const blockers = app => { const p = jget('pt.pend', {}); return Object.keys(p).filter(k => needs(app, k, p[k])); };
   const ready = app => !fresh() && !blockers(app).length;
   function downloads() {
@@ -1423,6 +1426,7 @@
     const look = async (db, f) => { try { if (await hasDb(db)) { const d = await openDb(db); try { for (const st of d.objectStoreNames) f(st, await storeRows(d, st)); } finally { d.close(); } } } catch { } };
     await look('pt-notes', (st, rs) => { if (rs.some(r => r.value && Array.isArray(r.value.queue) && r.value.queue.length)) out.add('Notes'); });
     await look('pt-resume', (st, rs) => { if (rs.length) out.add('rekaman suara Resume'); });
+    await look('pt-pdfgallery', (st, rs) => { if (rs.length) out.add('PDF di atas 50 MB di PDF Gallery'); });
     await look('pt-timestamp', (st, rs) => { if (rs.length) out.add('foto dan video Timestamp'); });
     return [...out];
   }
@@ -1524,7 +1528,7 @@
   // Collage, PDF, Amatu Cut, Scan, ToText and Fingerprint left QUIET 2026-12-03: they read their data once and never
   // showed another device's work (and Collage wrote its old copy back over it). busy() now also waits for running work.
   // docs: merges a change from another device into the open document itself (no reload — that threw you back to page 1)
-  const QUIET = /^(saku|notes|planner|calc|english|mandarin|playlist|games|btcusdt|xauusd|scalping|exness|tradingview|ajaib|translator|paparan|prime|drone|msproject|maps|downloader|background|enhance|shortlink|docs|resume|qrcam|color|count|timestamp|browser)$/;
+  const QUIET = /^(saku|notes|planner|calc|english|mandarin|playlist|games|btcusdt|xauusd|scalping|exness|tradingview|ajaib|translator|paparan|prime|drone|msproject|maps|downloader|background|enhance|shortlink|docs|resume|qrcam|color|count|timestamp|browser|pdfgallery)$/;
   const ASK = /^(guitars|piano)$/;
   function announce(keys) {
     for (const k of keys) if (k.startsWith('ls:')) {
